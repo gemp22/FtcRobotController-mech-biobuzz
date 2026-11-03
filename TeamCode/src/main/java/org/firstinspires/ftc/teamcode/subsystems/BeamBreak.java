@@ -1,5 +1,7 @@
 package org.firstinspires.ftc.teamcode.subsystems;
 
+import android.app.backup.BackupAgent;
+
 import com.qualcomm.robotcore.hardware.DigitalChannel;
 
 import org.firstinspires.ftc.teamcode.hardware.RobotHardware;
@@ -19,6 +21,8 @@ public class BeamBreak {
         NONE
     }
 
+    private BallType previousBallType = BallType.NONE;
+
     private final DigitalChannel beamSensorOne;   // Right 1
     private final DigitalChannel beamSensorTwo;   // Right 2
     private final DigitalChannel beamSensorThree; // Middle
@@ -34,7 +38,7 @@ public class BeamBreak {
     public BeamBreak(RobotHardware robot) {
         this.beamSensorOne = robot.beamSensorOne;
         this.beamSensorTwo = robot.beamSensorTwo;
-        this.beamSensorThree = robot.beamSensorThree;
+        this.beamSensorThree = robot.beamSensorFour;
         this.beamSensorFive = robot.beamSensorFive;
         this.beamSensorSix = robot.beamSensorSix;
 
@@ -55,7 +59,7 @@ public class BeamBreak {
                 plotClient = new UdpClientPlot(plotClientHost, plotClientPort);
                 if (plotClient.isInitialized()) {
                     long initTime = System.currentTimeMillis();
-                    plotClient.sendYLimits(initTime, 8.0, -0.5);
+                    plotClient.sendYLimits(initTime, 100.0, -0.5);
                     plotClient.sendYUnits(initTime + 1, "State (1=Open, 0=Closed)");
 
                     plotClient.sendSeriesNameLine(initTime + 2, "Right Beam 1", 1);
@@ -170,17 +174,23 @@ public class BeamBreak {
         if (isDebugEnabled && plotClient != null) {
             long time = System.currentTimeMillis();
 
-            double val1 = isSensorOneOpen() ? 1.0 : 0.0;
-            double val2 = isSensorTwoOpen() ? 2.0 : 1.1;
-            double val3 = isSensorThreeOpen() ? 3.0 : 2.1;
-            double val5 = isSensorFiveOpen() ? 4.0 : 3.1;
-            double val6 = isSensorSixOpen() ? 5.0 : 4.1;
+            double val1 = isSensorOneOpen() ? 10.0 : 0.0;
+            double val2 = isSensorTwoOpen() ? 20.0 : 11;
+            double val3 = isSensorThreeOpen() ? 30 : 21;
+            double val5 = isSensorFiveOpen() ? 40 : 31;
+            double val6 = isSensorSixOpen() ? 50 : 41;
 
             plotClient.sendLineY(time, val1, 1);
             plotClient.sendLineY(time, val2, 2);
             plotClient.sendLineY(time, val3, 3);
             plotClient.sendLineY(time, val5, 4);
             plotClient.sendLineY(time, val6, 5);
+
+            BallType currentType = getBallType();
+            if (currentType != BallType.NONE && currentType != previousBallType) {
+                plotClient.sendTextMarker(time, currentType.name(), "top");
+            }
+            previousBallType = currentType;
 
             plotClient.sendKeyValue(time, "Beam 1 (Right 1)", isSensorOneOpen() ? "OPEN" : "CLOSED");
             plotClient.sendKeyValue(time, "Beam 2 (Right 2)", isSensorTwoOpen() ? "OPEN" : "CLOSED");

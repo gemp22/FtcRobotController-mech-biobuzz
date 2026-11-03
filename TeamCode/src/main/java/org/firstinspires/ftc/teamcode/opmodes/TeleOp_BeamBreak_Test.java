@@ -4,9 +4,13 @@ import com.qualcomm.hardware.lynx.LynxModule;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.eventloop.opmode.Utility;
+import com.qualcomm.robotcore.util.ElapsedTime;
+import com.qualcomm.robotcore.util.MovingStatistics;
 
 import org.firstinspires.ftc.teamcode.hardware.RobotHardware;
 import org.firstinspires.ftc.teamcode.subsystems.BeamBreak;
+
+import java.util.concurrent.TimeUnit;
 
 /**
  * Iterative TeleOp OpMode to test and display the 5 Beam Break sensors:
@@ -23,6 +27,9 @@ public class TeleOp_BeamBreak_Test extends OpMode {
     private RobotHardware robot;
     private BeamBreak beamBreak;
 
+    private ElapsedTime loopTimer = new ElapsedTime();
+    private MovingStatistics loopTimes = new MovingStatistics(100);
+
     @Override
     public void init() {
         telemetry.addData("Status", "Initializing Beam Break Test...");
@@ -37,10 +44,18 @@ public class TeleOp_BeamBreak_Test extends OpMode {
         telemetry.addLine("Beam Break Test Initialized.");
         telemetry.addLine("Press 'A' on Gamepad 1 to toggle UDP Plot Client.");
         telemetry.update();
+
+
+    }
+
+    @Override
+    public void start() {
+        loopTimer.reset();
     }
 
     @Override
     public void loop() {
+        loopTimer.reset();
         // Clear bulk read caches for expansion/control hubs
         if (robot.allHubs != null) {
             for (LynxModule module : robot.allHubs) {
@@ -56,6 +71,14 @@ public class TeleOp_BeamBreak_Test extends OpMode {
         // Update beam break subsystem (sends plot data if debug enabled)
         beamBreak.update();
 
+        try {
+            TimeUnit.MILLISECONDS.sleep(45);
+        }
+        catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+
+        loopTimes.add(loopTimer.nanoseconds());
         // Update Driver Station Telemetry
         updateTelemetry();
     }
@@ -63,6 +86,7 @@ public class TeleOp_BeamBreak_Test extends OpMode {
     private void updateTelemetry() {
         telemetry.addData("Status", "Running");
         telemetry.addData("UDP Debug Plotter", beamBreak.isDebugEnabled() ? "ENABLED" : "DISABLED");
+        telemetry.addData("Loop Freq (Hz)", "%.1f", 1 / (loopTimes.getMean() / 1e9));
         telemetry.addLine("--- Beam Receiver States ---");
         telemetry.addData("Beam 1 (Right 1)", beamBreak.isSensorOneOpen() ? "OPEN" : "CLOSED");
         telemetry.addData("Beam 2 (Right 2)", beamBreak.isSensorTwoOpen() ? "OPEN" : "CLOSED");
@@ -73,6 +97,7 @@ public class TeleOp_BeamBreak_Test extends OpMode {
         telemetry.addData("Ball Present", beamBreak.isBallPresent() ? "YES" : "NO");
         telemetry.addData("Ball Type", beamBreak.getBallType());
         telemetry.update();
+
     }
 
     @Override
