@@ -5,6 +5,7 @@ import com.qualcomm.robotcore.hardware.Servo;
 
 import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.firstinspires.ftc.teamcode.hardware.RobotHardware;
+import org.firstinspires.ftc.teamcode.util.FlowerWedge;
 import org.firstinspires.ftc.teamcode.util.HuskyLensUtil;
 import org.firstinspires.ftc.teamcode.util.IntakeRoller;
 
@@ -16,6 +17,29 @@ import java.util.Locale;
  * and servos that feed them to the shooter.
  */
 public class Intake {
+    private final FlowerWedge wedgeController;
+
+    // --- Height Presets (Encoder Ticks) ---
+    public static final int POSITION_BOTTOM = 0;
+    public static final int POSITION_MIDDLE = 1350;
+    public static final int POSITION_TOP = 2690;
+    public static final int POSITION_TOLERANCE = 25;
+
+    // --- State Variables ---
+    public boolean isLimitPressed = false;
+    private LiftState currentLiftState = LiftState.MANUAL;
+    private LiftState previousLiftState = LiftState.MANUAL;
+    public double manualPower = 0;
+
+    /**
+     * Enumeration representing the control modes / location states of the Lift.
+     */
+    public enum LiftState {
+        BOTTOM,
+        TOP,
+        MIDDLE,
+        MANUAL
+    }
 
     // =========================================================================
     // ENUMS
@@ -83,11 +107,8 @@ public class Intake {
     private final IntakeRoller rollerController;
     private final HuskyLensUtil intakeCamera;
 
-    private final Servo feederServo1;
-    private final Servo feederServo2;
+    private final Servo intakeServo;
 
-    private final Servo intakeServo1;
-    private final Servo intakeServo2;
 
     // =========================================================================
     // STATE VARIABLES
@@ -121,14 +142,11 @@ public class Intake {
         DcMotorEx motor1 = robot.intakeRoller1;
         DcMotorEx motor2 = robot.intakeRoller2;
 
-        this.feederServo1 = robot.feederServo1;
-        this.feederServo2 = robot.feederServo2;
-
-        this.intakeServo1 = robot.intakeServo1;
-        this.intakeServo2 = robot.intakeServo2;
+        this.intakeServo = robot.intakeServo;
 
         this.intakeCamera = new HuskyLensUtil(robot);
         this.rollerController = new IntakeRoller(motor1, motor2);
+        this.wedgeController = new FlowerWedge(robot.liftServo, robot.liftEncoder, robot.liftLimitSwitchBottom, robot.liftLimitSwitchTop);
     }
 
     // =========================================================================
@@ -140,27 +158,45 @@ public class Intake {
      * for the intake roller, calculates power output, and updates hardware heartbeats.
      */
     public void update() {
-//        if (currentIntakeState != previousIntakeState) {
-//            switch (currentIntakeState) {
-//                case FORWARD:
-//                    rollerController.setPower(intakePower);
-//                    break;
-//                case REVERSE:
-//                    rollerController.setPower(-intakePower);
-//                    break;
-//                case OFF:
-//                    rollerController.stop();
-//                    break;
-//                default:
-//                    rollerController.stop();
-//                    break;
-//            }
-//            previousIntakeState = currentIntakeState;
-//        }
         rollerController.setPower(intakePower);
 
         rollerController.update();
         intakeCamera.update();
+        wedgeController.update();
+
+        isLimitPressed = wedgeController.isBottomLimitPressed();
+    }
+
+    public FlowerWedge getWedgeController() {
+        return wedgeController;
+    }
+
+    public void setLiftState(LiftState state) {
+        this.currentLiftState = state;
+        switch (state) {
+            case BOTTOM:
+                wedgeController.setTargetPosition(POSITION_BOTTOM);
+                break;
+            case MIDDLE:
+                wedgeController.setTargetPosition(POSITION_MIDDLE);
+                break;
+            case TOP:
+                wedgeController.setTargetPosition(POSITION_TOP);
+                break;
+            case MANUAL:
+                wedgeController.setPower(manualPower);
+                break;
+        }
+    }
+
+    public LiftState getLiftState() {
+        return currentLiftState;
+    }
+
+    public void setLiftPower(double power) {
+        this.manualPower = power;
+        this.currentLiftState = LiftState.MANUAL;
+        wedgeController.setPower(power);
     }
 
     /**
@@ -253,48 +289,20 @@ public class Intake {
     // SERVO & FEEDER CONTROL METHODS
     // =========================================================================
 
-    /**
-     * Sets the physical feeder servos to the specified position (UP or DOWN).
-     *
-     * @param position The target FeederPosition state.
-     */
-    public void setFeederPosition(FeederPosition position) {
-        if (position == FeederPosition.UP) {
-            feederServo1.setPosition(1.0);
-            feederServo2.setPosition(1.0);
-        } else if (position == FeederPosition.DOWN) {
-            feederServo1.setPosition(0.5);
-            feederServo2.setPosition(0.5);
-        }
-    }
 
     /**
      * Returns the current feeder state as a human-readable string.
      *
      * @return "UP", "DOWN", or "UNKNOWN".
      */
-    public String getFeederPosition() {
-        if (currentFeederPosition == FeederPosition.UP) {
-            return "UP";
-        } else if (currentFeederPosition == FeederPosition.DOWN) {
-            return "DOWN";
-        }
-        return "UNKNOWN";
-    }
+
 
     /**
      * Returns a representation of the feeder position in tick/fraction units.
      *
      * @return Position as a Double value.
      */
-    public Double getFeederPositionTicks() {
-        if (currentFeederPosition == FeederPosition.UP) {
-            return lastFeederUpPosition;
-        } else if (currentFeederPosition == FeederPosition.DOWN) {
-            return 0.5;
-        }
-        return 0.1;
-    }
+
 
     /**
      * Sets the deployment height position of the intake servos (UP, MID, or LOW).
@@ -304,16 +312,13 @@ public class Intake {
     public void setIntakePosition(IntakePosition position) {
         switch (position) {
             case UP:
-                intakeServo1.setPosition(INTAKE_SERVO_UP_POS);
-                intakeServo2.setPosition(INTAKE_SERVO_UP_POS);
+                intakeServo.setPosition(INTAKE_SERVO_UP_POS);
                 break;
             case MID:
-                intakeServo1.setPosition(INTAKE_SERVO_MID_POS);
-                intakeServo2.setPosition(INTAKE_SERVO_MID_POS);
+                intakeServo.setPosition(INTAKE_SERVO_MID_POS);
                 break;
             case LOW:
-                intakeServo1.setPosition(INTAKE_SERVO_LOW_POS);
-                intakeServo2.setPosition(INTAKE_SERVO_LOW_POS);
+                intakeServo.setPosition(INTAKE_SERVO_LOW_POS);
                 break;
         }
     }
@@ -343,8 +348,7 @@ public class Intake {
      * @param increment The value to add to the previous intake position offset.
      */
     public void incrementIntakePosition(double increment) {
-        intakeServo1.setPosition(previousIntakePosition + increment);
-        intakeServo2.setPosition(previousIntakePosition + increment);
+        intakeServo.setPosition(previousIntakePosition + increment);
     }
 
     // =========================================================================

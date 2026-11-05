@@ -1,16 +1,13 @@
 package org.firstinspires.ftc.teamcode.hardware;
 
-import android.text.method.Touch;
-
 import com.qualcomm.hardware.lynx.LynxModule;
 import com.qualcomm.robotcore.hardware.CRServo;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DigitalChannel;
 import com.qualcomm.robotcore.hardware.HardwareMap;
-import com.qualcomm.robotcore.hardware.NormalizedColorSensor;
 import com.qualcomm.robotcore.hardware.Servo;
-import com.qualcomm.hardware.limelightvision.Limelight3A;
+
 import org.firstinspires.ftc.teamcode.util.GoBildaPinpointDriver; // Assuming this is the correct package for GoBildaPinpointDriver
 import com.qualcomm.hardware.dfrobot.HuskyLens;
 import com.qualcomm.robotcore.hardware.TouchSensor;
@@ -39,10 +36,10 @@ public class RobotHardware {
     public static final String BACK_RIGHT_DRIVE_NAME = "back_right_drive";
     public static final String ODO_NAME = "odo";
 
-    public static final String INTAKE_ROLLER_NAME = "intake_roller_1";
-    public static final String INTAKE_ROLLER_2_NAME = "intake_roller_2";
+    public static final String INTAKE_MOTOR_1_NAME = "intake_roller_1";
+    public static final String INTAKE_MOTOR_2_NAME = "intake_roller_2";
     public static final String INTAKE_CAMERA_NAME = "huskylens";
-    public static final String INTAKE_SERVO_1_NAME = "intake_servo_1";
+    public static final String INTAKE_SERVO_NAME = "intake_servo_1";
     public static final String INTAKE_SERVO_2_NAME = "intake_servo_2";
 
     public static final String FEEDER_SERVO_1_NAME = "feeder_servo_1";
@@ -51,11 +48,11 @@ public class RobotHardware {
     public static final String SHOOTER_MOTOR_1_NAME = "shooter_motor_1";
     public static final String SHOOTER_MOTOR_2_NAME = "shooter_motor_2";
 
-
-//    public static final String LIFT_MOTOR_1_NAME = "lift_motor_1";
-//    public static final String LIFT_MOTOR_2_NAME = "lift_motor_2";
-
-    //    public static final String LIFT_LIMIT_SWITCH_NAME = "lift_limit_switch";
+    public static final String FLOWER_SERVO_NAME = "lift_servo";
+    public static final String FLOWER_ENCODER_NAME = "lift_encoder";
+    public static final String FLOWER_LIMIT_SWITCH_BACK_NAME = "lift_limit_switch_bottom";
+    public static final String FLOWER_LIMIT_SWITCH_OUT_NAME = "lift_limit_switch_top";
+    public static final String FLOWER_LIMIT_SWITCH_NAME = "lift_limit_switch";
     //    // Intake & Ball Transport
 //    public static final String INTAKE_ROLLER_NAME = "intake_roller";
 //    public static final String ROLLER_BED_MOTOR_NAME = "turret_encoder"; // we use the same port for the turret encoder and the roller bed motor
@@ -110,6 +107,10 @@ public class RobotHardware {
 
     public Servo feederServo1;
     public Servo feederServo2;
+    public CRServo liftServo;
+    public DcMotorEx liftEncoder;
+    public TouchSensor liftLimitSwitchBottom;
+    public TouchSensor liftLimitSwitchTop;
     public TouchSensor liftLimitSwitch;
 
     // Intake & Ball Transport
@@ -129,7 +130,7 @@ public class RobotHardware {
 
     public DcMotorEx intakeRoller2;
 
-    public Servo intakeServo1;
+    public Servo intakeServo;
     public Servo intakeServo2;
 
     public DigitalChannel beamSensorOne;
@@ -174,26 +175,26 @@ public class RobotHardware {
         frontRightDrive = hardwareMap.get(DcMotor.class, FRONT_RIGHT_DRIVE_NAME);
         backRightDrive = hardwareMap.get(DcMotor.class, BACK_RIGHT_DRIVE_NAME);
         odo = hardwareMap.get(GoBildaPinpointDriver.class, ODO_NAME);
-        intakeRoller1 = hardwareMap.get(DcMotorEx.class, INTAKE_ROLLER_NAME);
-        intakeRoller2 = hardwareMap.get(DcMotorEx.class, INTAKE_ROLLER_2_NAME);
-        intakeServo1 = hardwareMap.get(Servo.class, INTAKE_SERVO_1_NAME);
-        intakeServo2 = hardwareMap.get(Servo.class, INTAKE_SERVO_2_NAME);
-        feederServo1 = hardwareMap.get(Servo.class, FEEDER_SERVO_1_NAME);
-        feederServo2 = hardwareMap.get(Servo.class, FEEDER_SERVO_2_NAME);
+        intakeRoller1 = hardwareMap.get(DcMotorEx.class, INTAKE_MOTOR_1_NAME);
+        intakeRoller2 = hardwareMap.get(DcMotorEx.class, INTAKE_MOTOR_2_NAME);
+        intakeServo = hardwareMap.get(Servo.class, INTAKE_SERVO_NAME);
         shooterMotor1 = hardwareMap.get(DcMotorEx.class, SHOOTER_MOTOR_1_NAME);
         shooterMotor2 = hardwareMap.get(DcMotorEx.class, SHOOTER_MOTOR_2_NAME);
 
 
-        beamSensorOne = hardwareMap.get(DigitalChannel.class, "beam1");
-        beamSensorTwo = hardwareMap.get(DigitalChannel.class, "beam2");
-        beamSensorThree = hardwareMap.get(DigitalChannel.class, "beam3");
-        beamSensorFour = hardwareMap.get(DigitalChannel.class, "beam4");
-        beamSensorFive = hardwareMap.get(DigitalChannel.class, "beam5");
-        beamSensorSix = hardwareMap.get(DigitalChannel.class, "beam6");
+       try { beamSensorOne = hardwareMap.get(DigitalChannel.class, "beam1"); } catch (Exception ignored) {}
+       try { beamSensorTwo = hardwareMap.get(DigitalChannel.class, "beam2"); } catch (Exception ignored) {}
+       try { beamSensorThree = hardwareMap.get(DigitalChannel.class, "beam3"); } catch (Exception ignored) {}
+       try { beamSensorFour = hardwareMap.get(DigitalChannel.class, "beam4"); } catch (Exception ignored) {}
+       try { beamSensorFive = hardwareMap.get(DigitalChannel.class, "beam5"); } catch (Exception ignored) {}
+       try { beamSensorSix = hardwareMap.get(DigitalChannel.class, "beam6"); } catch (Exception ignored) {}
 
-//        liftLimitSwitch = hardwareMap.get(TouchSensor.class, LIFT_LIMIT_SWITCH_NAME);
-//        liftMotor1 = hardwareMap.get(DcMotorEx.class, LIFT_MOTOR_1_NAME);
-//        liftMotor2 = hardwareMap.get(DcMotorEx.class, LIFT_MOTOR_2_NAME);
+        try { liftServo = hardwareMap.get(CRServo.class, FLOWER_SERVO_NAME); } catch (Exception ignored) {}
+        try { liftEncoder = hardwareMap.get(DcMotorEx.class, FLOWER_ENCODER_NAME); } catch (Exception ignored) {}
+        try { liftLimitSwitchBottom = hardwareMap.get(TouchSensor.class, FLOWER_LIMIT_SWITCH_BACK_NAME); } catch (Exception ignored) {}
+        try { liftLimitSwitchTop = hardwareMap.get(TouchSensor.class, FLOWER_LIMIT_SWITCH_OUT_NAME); } catch (Exception ignored) {}
+        try { liftLimitSwitch = hardwareMap.get(TouchSensor.class, FLOWER_LIMIT_SWITCH_NAME); } catch (Exception ignored) {}
+        if (liftLimitSwitchBottom == null) liftLimitSwitchBottom = liftLimitSwitch;
 
 
         // Intake & Ball Transport

@@ -93,7 +93,7 @@ public class Intake_PID_Tuner extends OpMode {
 
         // RPM Adjustment (Y: +100, X: -100)
         if (gamepad2.yWasPressed()) {
-            intake.setFeederPosition(Intake.FeederPosition.UP);
+//            intake.setFeederPosition(Intake.FeederPosition.UP);
 //            intake.setForwardRPM(intake.getForwardRPM() + 100);
         }
 
@@ -111,7 +111,7 @@ public class Intake_PID_Tuner extends OpMode {
         
         // D Tuning
 //        if (gamepad2.b)          roller.adjustD(D_INCREMENT);
-        if (gamepad2.bWasPressed()) intake.setFeederPosition(Intake.FeederPosition.DOWN);
+//        if (gamepad2.bWasPressed()) intake.setFeederPosition(Intake.FeederPosition.DOWN);
         if (gamepad2.a)          roller.adjustD(-D_INCREMENT);
         
         // F Tuning
