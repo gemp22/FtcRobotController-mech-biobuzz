@@ -102,7 +102,7 @@ public class Master_Auto_Main extends OpMode {
         Alliance.Position position;
         int variant;
 
-        intake.changeState(Intake.IntakeState.OFF);
+        intake.stop();
 
         if (isManualOverride) {
             position = (manualConfigIndex < 10) ? Alliance.Position.NEAR : Alliance.Position.FAR;

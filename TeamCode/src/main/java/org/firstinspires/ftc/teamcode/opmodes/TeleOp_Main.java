@@ -228,7 +228,7 @@ public class TeleOp_Main extends OpMode {
 //        intake.toggleIntakeRoller();
 ////        intake.setRollerBedSpeed(1);
 //        intake.setFeederState(Intake.FeederState.REVERSE);
-        intake.changeState(Intake.IntakeState.OFF);
+        intake.stop();
 
         // If the initial state is an aiming state, tell the turret what to do.
 //        if (turretState == TurretAimingState.AIM_RED) {
@@ -320,22 +320,17 @@ public class TeleOp_Main extends OpMode {
 
         // Button Y: Open the Gate (New Functionality)
         if (gamepad1.yWasPressed()) {
-            // NOTE: Current functionality 'intake.cycleFeederState()' has been replaced by Open Gate path
-            // if (gamepad1.yWasPressed()) { intake.cycleFeederState(); }
-//            executePredefinedPath(PathDestination.OPEN_GATE);
-            intake.changeState(Intake.IntakeState.OFF);
+            intake.stop();
         }
 
         // Button B: Drive to and Push Ramp Gate
         if (gamepad1.bWasPressed()) {
-//            executePredefinedPath(PathDestination.PUSH_GATE);
-            intake.changeState(Intake.IntakeState.FORWARD);
+            intake.setPowers(1.0, 1.0);
         }
 
         // Button X: Return to Shooting Position
         if (gamepad1.xWasPressed()) {
-//            executePredefinedPath(PathDestination.RETURN_SHOOT);
-            intake.changeState(Intake.IntakeState.REVERSE);
+            intake.setPowers(-1.0, -1.0);
         }
 
 //        // Drivetrain

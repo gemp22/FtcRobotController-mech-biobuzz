@@ -1,20 +1,20 @@
 package org.firstinspires.ftc.teamcode.subsystems;
 
+import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
+import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.Servo;
+import com.qualcomm.robotcore.util.Range;
 
 import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.firstinspires.ftc.teamcode.hardware.RobotHardware;
 import org.firstinspires.ftc.teamcode.util.FlowerWedge;
 import org.firstinspires.ftc.teamcode.util.HuskyLensUtil;
-import org.firstinspires.ftc.teamcode.util.IntakeRoller;
-
-import java.util.Locale;
 
 /**
- * The Intake subsystem is responsible for collecting balls from the field,
- * transporting them internally, detecting their color, and managing the gates
- * and servos that feed them to the shooter.
+ * The Intake subsystem is responsible for collecting game pieces from the field,
+ * transporting them internally via dual motors (intake motor and feeder motor),
+ * and managing lift and deployment positioning.
  */
 public class Intake {
     private final FlowerWedge wedgeController;
@@ -28,7 +28,6 @@ public class Intake {
     // --- State Variables ---
     public boolean isLimitPressed = false;
     private LiftState currentLiftState = LiftState.MANUAL;
-    private LiftState previousLiftState = LiftState.MANUAL;
     public double manualPower = 0;
 
     /**
@@ -41,21 +40,8 @@ public class Intake {
         MANUAL
     }
 
-    // =========================================================================
-    // ENUMS
-    // =========================================================================
-
     /**
-     * Operational state for the intake roller subsystem.
-     */
-    public enum IntakeState {
-        OFF,
-        FORWARD,
-        REVERSE
-    }
-
-    /**
-     * Position state for the feeder servos.
+     * Position state for feeder mechanism.
      */
     public enum FeederPosition {
         UP,
@@ -75,77 +61,63 @@ public class Intake {
     // CONSTANTS
     // =========================================================================
 
-    private static final double INTAKE_ROLLER_SPEED = 1.0;
-    private static final double INTAKE_ROLLER_SPEED_FORWARD = 1.0;
-    private static final double INTAKE_ROLLER_SPEED_BACKWARD = -1.0;
-
-    private static final double CRSERVO_FORWARD_POWER = 1.0;
-    private static final double CRSERVO_REVERSE_POWER = -1.0;
-    private static final double CRSERVO_STOP_POWER = 0.0;
-    private static final double ROLLER_BED_SPEED_INCREMENT = 0.1;
-    private static final long GATE_OPEN_DURATION_MS = 3000;
-
-    // Constants for Shake Mode
-    private static final long ROLLER_BED_SHAKE_FORWARD_MS = 300;
-    private static final long ROLLER_BED_SHAKE_REVERSE_MS = 400;
-    private static final double ROLLER_BED_SHAKE_SPEED = 0.7;
-
-    // Gate servo position constants
-    private static final double LEFT_GATE_OPEN_POS = 1;
-    private static final double LEFT_GATE_CLOSE_POS = 0.279;
-    private static final double MID_GATE_OPEN_POS = 0;
+    private static final double TICKS_PER_REVOLUTION = 28.0;
 
     // Intake deployment servo position constants
     private static final double INTAKE_SERVO_UP_POS = 0.1;
-    private static final double INTAKE_SERVO_MID_POS = 0.4;
-    private static final double INTAKE_SERVO_LOW_POS = 0.55;
+    private static final double INTAKE_SERVO_MID_POS = 0.25;
+    private static final double INTAKE_SERVO_LOW_POS = 0.43;
 
     // =========================================================================
     // HARDWARE
     // =========================================================================
 
-    private final IntakeRoller rollerController;
     private final HuskyLensUtil intakeCamera;
 
     private final Servo intakeServo;
-
+    private final DcMotorEx intakeMotor;
+    private final DcMotorEx feederMotor;
 
     // =========================================================================
     // STATE VARIABLES
     // =========================================================================
 
-    private IntakeState currentIntakeState = IntakeState.FORWARD;
-    private IntakeState previousIntakeState = IntakeState.FORWARD;
-
     private IntakePosition currentIntakePosition = IntakePosition.UP;
+    private double currentIntakePostionTicks = 0.0;
     private double previousIntakePosition = 0.0;
 
-    private double previousIntakePower = 0.0;
     private double intakePower = 0.0;
-
-    private FeederPosition currentFeederPosition = FeederPosition.DOWN;
-    private double lastFeederUpPosition = 0;
+    private double feederPower = 0.0;
 
     private double forwardRPM = 2200.0;
-    private boolean isCameraSensingEnabled = false;
 
     // =========================================================================
     // CONSTRUCTOR
     // =========================================================================
 
     /**
-     * Constructs the Intake subsystem and maps hardware components from RobotHardware.
+     * Constructs the Intake subsystem and maps hardware components directly from RobotHardware.
      *
      * @param robot The initialized RobotHardware instance containing hardware mappings.
      */
     public Intake(RobotHardware robot) {
-        DcMotorEx motor1 = robot.intakeRoller1;
-        DcMotorEx motor2 = robot.intakeRoller2;
-
+        this.intakeMotor = robot.intakeMotor;
+        this.feederMotor = robot.feederMotor;
         this.intakeServo = robot.intakeServo;
 
+        if (this.intakeMotor != null) {
+            this.intakeMotor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
+            this.intakeMotor.setDirection(DcMotor.Direction.FORWARD);
+            this.intakeMotor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
+        }
+
+        if (this.feederMotor != null) {
+            this.feederMotor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
+            this.feederMotor.setDirection(DcMotor.Direction.REVERSE);
+            this.feederMotor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
+        }
+
         this.intakeCamera = new HuskyLensUtil(robot);
-        this.rollerController = new IntakeRoller(motor1, motor2);
         this.wedgeController = new FlowerWedge(robot.liftServo, robot.liftEncoder, robot.liftLimitSwitchBottom, robot.liftLimitSwitchTop);
     }
 
@@ -154,13 +126,13 @@ public class Intake {
     // =========================================================================
 
     /**
-     * Periodic update method called during loop execution. Handles state transitions
-     * for the intake roller, calculates power output, and updates hardware heartbeats.
+     * Periodic update method called during loop execution. Applies powers directly to
+     * intakeMotor and feederMotor based on current state and updates hardware heartbeats.
      */
     public void update() {
-        rollerController.setPower(intakePower);
+        if (intakeMotor != null) intakeMotor.setPower(intakePower);
+        if (feederMotor != null) feederMotor.setPower(feederPower);
 
-        rollerController.update();
         intakeCamera.update();
         wedgeController.update();
 
@@ -200,185 +172,146 @@ public class Intake {
     }
 
     /**
-     * Stops all motors and resets the subsystem state to OFF.
+     * Stops all intake motors.
      */
     public void stop() {
-        rollerController.stop();
-        changeState(IntakeState.OFF);
+        intakePower = 0.0;
+        feederPower = 0.0;
+        if (intakeMotor != null) intakeMotor.setPower(0.0);
+        if (feederMotor != null) feederMotor.setPower(0.0);
     }
 
     // =========================================================================
-    // INTAKE ROLLER & STATE CONTROL METHODS
+    // INTAKE & FEEDER DIRECT MOTOR CONTROL METHODS
     // =========================================================================
 
     /**
-     * Transitions the intake subsystem to a new operational state (OFF, FORWARD, REVERSE).
-     *
-     * @param newState The desired IntakeState.
-     */
-    public void changeState(IntakeState newState) {
-        System.out.printf(Locale.US, "INTAKE: Previous state: %s New State: %s %n", currentIntakeState, newState);
-        currentIntakeState = newState;
-    }
-
-    /**
-     * Sets the active power level for the intake roller.
-     *
-     * @param power The power magnitude to set for the intake roller.
+     * Sets active power for the main front intake motor.
      */
     public void setIntakePower(double power) {
-        intakePower = power;
+        intakePower = Range.clip(power, -1.0, 1.0);
     }
 
     /**
-     * Increments or decrements the current intake power by a specified amount.
-     *
-     * @param increment The magnitude change to apply to the intake power.
+     * Sets active power for the internal feeder motor.
      */
+    public void setFeederPower(double power) {
+        feederPower = Range.clip(power, -1.0, 1.0);
+    }
+
+    /**
+     * Sets power levels for both intake and feeder motors simultaneously.
+     */
+    public void setPowers(double intakePwr, double feederPwr) {
+        setIntakePower(intakePwr);
+        setFeederPower(feederPwr);
+    }
+
     public void incrementIntakePower(double increment) {
-        intakePower += increment;
+        setIntakePower(intakePower + increment);
     }
 
-    /**
-     * Returns the current power setting for the intake.
-     *
-     * @return The active intake power value.
-     */
+    public void incrementFeederPower(double increment) {
+        setFeederPower(feederPower + increment);
+    }
+
     public double getIntakePower() {
         return intakePower;
     }
 
+    public double getFeederPower() {
+        return feederPower;
+    }
+
     /**
-     * Gets the active rotation speed (RPM) from the intake roller velocity controller.
-     *
-     * @return The current RPM of the roller motors.
+     * Gets calculated RPM for the main intake motor.
      */
     public double getIntakeRPM() {
-        return rollerController.getCurrentRPM();
+        if (intakeMotor == null) return 0.0;
+        return (intakeMotor.getVelocity() * 60.0) / TICKS_PER_REVOLUTION;
     }
 
     /**
-     * Sets the target RPM for the FORWARD intake state.
-     *
-     * @param rpm The target RPM.
+     * Gets calculated RPM for the internal feeder motor.
      */
+    public double getFeederRPM() {
+        if (feederMotor == null) return 0.0;
+        return (feederMotor.getVelocity() * 60.0) / TICKS_PER_REVOLUTION;
+    }
+
+    public DcMotorEx getIntakeMotor() {
+        return intakeMotor;
+    }
+
+    public DcMotorEx getFeederMotor() {
+        return feederMotor;
+    }
+
     public void setForwardRPM(double rpm) {
         this.forwardRPM = rpm;
-        rollerController.setRPM(forwardRPM);
     }
 
-    /**
-     * Gets the current target RPM for the FORWARD intake state.
-     *
-     * @return The target RPM.
-     */
     public double getForwardRPM() {
         return forwardRPM;
     }
 
-    /**
-     * Retrieves the low-level roller PIDF controller utility object.
-     *
-     * @return The IntakeRoller instance.
-     */
-    public IntakeRoller getRollerController() {
-        return rollerController;
-    }
-
     // =========================================================================
-    // SERVO & FEEDER CONTROL METHODS
+    // SERVO CONTROL METHODS
     // =========================================================================
 
-
-    /**
-     * Returns the current feeder state as a human-readable string.
-     *
-     * @return "UP", "DOWN", or "UNKNOWN".
-     */
-
-
-    /**
-     * Returns a representation of the feeder position in tick/fraction units.
-     *
-     * @return Position as a Double value.
-     */
-
-
-    /**
-     * Sets the deployment height position of the intake servos (UP, MID, or LOW).
-     *
-     * @param position The target IntakePosition enum value.
-     */
     public void setIntakePosition(IntakePosition position) {
+        if (intakeServo == null) return;
         switch (position) {
             case UP:
                 intakeServo.setPosition(INTAKE_SERVO_UP_POS);
+                currentIntakePostionTicks = INTAKE_SERVO_UP_POS;
                 break;
             case MID:
                 intakeServo.setPosition(INTAKE_SERVO_MID_POS);
+                currentIntakePostionTicks = INTAKE_SERVO_MID_POS;
                 break;
             case LOW:
                 intakeServo.setPosition(INTAKE_SERVO_LOW_POS);
+                currentIntakePostionTicks = INTAKE_SERVO_LOW_POS;
                 break;
         }
     }
 
-    /**
-     * Directly updates the internal state tracking for the intake position.
-     *
-     * @param position The target IntakePosition enum.
-     */
-    public void setIntakePositions(IntakePosition position) {
-        currentIntakePosition = position;
-        System.out.printf(Locale.US, "INTAKE: Previous position: %s New position %s %n", currentIntakePosition, position);
+    public void setIntakePositionTicks(double ticks) {
+        intakeServo.setPosition(ticks);
     }
 
-    /**
-     * Gets the currently tracked intake deployment position enum value.
-     *
-     * @return Current IntakePosition.
-     */
+    public void setIntakePositions(IntakePosition position) {
+        currentIntakePosition = position;
+    }
+
     public IntakePosition getIntakePosition() {
         return currentIntakePosition;
     }
 
-    /**
-     * Increments the intake deployment servo position by a relative offset value.
-     *
-     * @param increment The value to add to the previous intake position offset.
-     */
+    public double getIntakePostionTicks() {
+        return currentIntakePostionTicks;
+    }
+
+
+
     public void incrementIntakePosition(double increment) {
-        intakeServo.setPosition(previousIntakePosition + increment);
+        if (intakeServo != null) {
+            intakeServo.setPosition(previousIntakePosition + increment);
+        }
     }
 
     // =========================================================================
     // CAMERA & SENSOR METHODS
     // =========================================================================
 
-    /**
-     * Enables or disables state updates and sensing logic from the HuskyLens camera.
-     *
-     * @param enable True to enable camera sensing, false to disable.
-     */
     public void enableCameraSensing(boolean enable) {
-        this.isCameraSensingEnabled = enable;
     }
 
-    /**
-     * Checks if the intake HuskyLens camera currently detects a ball in view.
-     *
-     * @return True if a ball is detected.
-     */
     public boolean isBallInFront() {
         return intakeCamera.isBallDetected();
     }
 
-    /**
-     * Convenience method to get the horizontal pixel X position of the detected target.
-     * Prioritizes the center of a cluster if detected, otherwise the best single ball.
-     *
-     * @return The X-coordinate (0-319), or -1 if nothing is detected.
-     */
     public int getFrontBallPositionX() {
         if (intakeCamera.isClusterDetected()) {
             return intakeCamera.getBestCluster().centerX;
@@ -386,29 +319,13 @@ public class Intake {
         return (intakeCamera.getBestBall() != null) ? intakeCamera.getBestBall().x : -1;
     }
 
-    /**
-     * Returns the timestamp (in seconds) of when a ball was last detected by the camera.
-     *
-     * @return Last detected ball time in seconds.
-     */
     public double lastBallTime() {
         return intakeCamera.getLastBallDetected();
     }
 
-    /**
-     * Enables or disables debugging for the intake roller PIDF controller.
-     *
-     * @param enable True to enable debug mode, false to disable.
-     */
     public void setDebug(boolean enable) {
-        rollerController.setDebug(enable);
     }
 
-    /**
-     * Enables debug plotting for a specific color sensor.
-     *
-     * @param sensorIndex Sensor index to enable debug for (-1 to disable all).
-     */
     public void setDebug(int sensorIndex) {
     }
 
@@ -416,11 +333,6 @@ public class Intake {
     // TELEMETRY METHODS
     // =========================================================================
 
-    /**
-     * Stream intake camera telemetry data to Driver Station telemetry output.
-     *
-     * @param telemetry Telemetry object from active OpMode.
-     */
     public void addIntakeCameraTelemetry(Telemetry telemetry) {
         intakeCamera.addTelemetry(telemetry);
     }

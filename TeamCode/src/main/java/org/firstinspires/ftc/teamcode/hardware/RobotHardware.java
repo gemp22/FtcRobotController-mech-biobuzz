@@ -126,9 +126,9 @@ public class RobotHardware {
 //    public CRServo leftBoosterServo;
 //    public CRServo rightBoosterServo;
 //    public HuskyLens huskyLens;
-    public DcMotorEx intakeRoller1;
+    public DcMotorEx intakeMotor;
 
-    public DcMotorEx intakeRoller2;
+    public DcMotorEx feederMotor;
 
     public Servo intakeServo;
     public Servo intakeServo2;
@@ -175,8 +175,8 @@ public class RobotHardware {
         frontRightDrive = hardwareMap.get(DcMotor.class, FRONT_RIGHT_DRIVE_NAME);
         backRightDrive = hardwareMap.get(DcMotor.class, BACK_RIGHT_DRIVE_NAME);
         odo = hardwareMap.get(GoBildaPinpointDriver.class, ODO_NAME);
-        intakeRoller1 = hardwareMap.get(DcMotorEx.class, INTAKE_MOTOR_1_NAME);
-        intakeRoller2 = hardwareMap.get(DcMotorEx.class, INTAKE_MOTOR_2_NAME);
+        intakeMotor = hardwareMap.get(DcMotorEx.class, INTAKE_MOTOR_1_NAME);
+        feederMotor = hardwareMap.get(DcMotorEx.class, INTAKE_MOTOR_2_NAME);
         intakeServo = hardwareMap.get(Servo.class, INTAKE_SERVO_NAME);
         shooterMotor1 = hardwareMap.get(DcMotorEx.class, SHOOTER_MOTOR_1_NAME);
         shooterMotor2 = hardwareMap.get(DcMotorEx.class, SHOOTER_MOTOR_2_NAME);

@@ -94,8 +94,7 @@ public class AutoSequenceFactory {
 
         scheduler.add(new WaitCommand(1.5));
 
-        scheduler.add(new IntakeCommand(Intake.IntakeState.FORWARD));
-//        scheduler.add(new Shoot3BallsCommand().withName("Shoot first 3 Balls"));
+        scheduler.add(new IntakeCommand(1.0));
 
         // 3. Drive to Corner
         ArrayList<CurvePoint> driveToCornerA = new ArrayList<>();
@@ -107,10 +106,10 @@ public class AutoSequenceFactory {
 
         scheduler.add(new WaitCommand(.3));
 
-        scheduler.add(new IntakeCommand(Intake.IntakeState.REVERSE));
+        scheduler.add(new IntakeCommand(-1.0));
 
         scheduler.add(new WaitCommand(3));
-        scheduler.add(new IntakeCommand(Intake.IntakeState.OFF).withName("Intake OFF"));
+        scheduler.add(new IntakeCommand(0.0).withName("Intake OFF"));
 
 //        ArrayList<CurvePoint> pathToHome = new ArrayList<>();
 //        pathToHome.add(new CurvePoint(-50.70, y(55.50), 1.00, 0.40, 5.00, Math.toRadians(60.0), 0.60));
@@ -214,11 +213,11 @@ public class AutoSequenceFactory {
                 .withName("Drive to Shooting Spot"));
 
         scheduler.add(new WaitCommand(1.5));
-        scheduler.add(new IntakeCommand(Intake.IntakeState.FORWARD));
+        scheduler.add(new IntakeCommand(1.0));
         scheduler.add(new WaitCommand(1.5));
-        scheduler.add(new IntakeCommand(Intake.IntakeState.REVERSE));
+        scheduler.add(new IntakeCommand(-1.0));
         scheduler.add(new WaitCommand(1.5));
-        scheduler.add(new IntakeCommand(Intake.IntakeState.OFF));
+        scheduler.add(new IntakeCommand(0.0));
         ArrayList<CurvePoint> path2 = new ArrayList<>();
         path2.add(new CurvePoint(-16.56, y(1.44), 1.00, 0.40, 10.00, Math.toRadians(60.0), 0.60));
         path2.add(new CurvePoint(-5.76, y(18.18), 1.00, 0.40, 7.50, Math.toRadians(60.0), 0.60));
@@ -230,9 +229,9 @@ public class AutoSequenceFactory {
                 .withName("Drive to Corner A"));
 
         scheduler.add(new WaitCommand(0.3));
-        scheduler.add(new IntakeCommand(Intake.IntakeState.REVERSE));
+        scheduler.add(new IntakeCommand(-1.0));
         scheduler.add(new WaitCommand(3.0));
-        scheduler.add(new IntakeCommand(Intake.IntakeState.OFF).withName("Intake OFF"));
+        scheduler.add(new IntakeCommand(0.0).withName("Intake OFF"));
         ArrayList<CurvePoint> path3 = new ArrayList<>();
         path3.add(new CurvePoint(-50.70, y(55.50), 1.00, 0.40, 5.00, Math.toRadians(60.0), 0.60));
         path3.add(new CurvePoint(-62.04, y(14.00), 1.00, 1.00, 5.00, Math.toRadians(60.0), 1.00));
@@ -250,7 +249,7 @@ public class AutoSequenceFactory {
 
         // 1. Preload
 //        scheduler.add(new SetShooterPreloadModeCommand().withName("set to preload"));
-        scheduler.add(new IntakeCommand(Intake.IntakeState.FORWARD));
+        scheduler.add(new IntakeCommand(1.0));
         // 2. Drive to Shooting Spot
         ArrayList<CurvePoint> pathToShoot = new ArrayList<>();
             pathToShoot.add(new CurvePoint(14.00, y(61.00), 1.00, 1.00, 10, Math.toRadians(60.0), 1.00));
@@ -263,7 +262,7 @@ public class AutoSequenceFactory {
 
 
 
-        scheduler.add(new IntakeCommand(Intake.IntakeState.OFF));
+        scheduler.add(new IntakeCommand(0.0));
         // 2. Drive to Shooting Spot
         ArrayList<CurvePoint> pathToHuman = new ArrayList<>();
         pathToHuman.add(new CurvePoint(-58.00, y(55.00), 0.60, 1.00, 10, Math.toRadians(60.0), 1.00));
@@ -285,7 +284,7 @@ public class AutoSequenceFactory {
 // 3. Create and add the command to the scheduler
         scheduler.add(new FollowPathCommand(driveToShoot, Math.toRadians(90.0), true));
 
-        scheduler.add(new IntakeCommand(Intake.IntakeState.REVERSE));
+        scheduler.add(new IntakeCommand(-1.0));
 
 //        scheduler.add(new IntakeCommand(Intake.IntakeState.FORWARD));
 ////        scheduler.add(new Shoot3BallsCommand().withName("Shoot first 3 Balls"));
@@ -401,7 +400,7 @@ public class AutoSequenceFactory {
         boolean debug = true;
 
         scheduler.add(new SetInitialPoseCommand(14.00, y(61.00), h(-90.00)).withName("Start Pose"));
-        scheduler.add(new IntakeCommand(Intake.IntakeState.FORWARD));
+        scheduler.add(new IntakeCommand(1.0));
         ArrayList<CurvePoint> path1 = new ArrayList<>();
         path1.add(new CurvePoint(14.00, y(61.00), 1.00, 1.00, 10.00, Math.toRadians(60.0), 1.00));
         path1.add(new CurvePoint(12.00, y(56.00), 1.00, 1.00, 10.00, Math.toRadians(60.0), 1.00));
@@ -412,7 +411,7 @@ public class AutoSequenceFactory {
                 .withName("Drive to Shooting Spot"));
 
         scheduler.add(new WaitCommand(1.5));
-        scheduler.add(new IntakeCommand(Intake.IntakeState.OFF));
+        scheduler.add(new IntakeCommand(0.0));
         ArrayList<CurvePoint> path2 = new ArrayList<>();
         path2.add(new CurvePoint(-58.00, y(55.00), 0.60, 1.00, 10.00, Math.toRadians(60.0), 1.00));
         path2.add(new CurvePoint(12.00, y(56.00), 1.00, 1.00, 10.00, Math.toRadians(60.0), 1.00));
@@ -430,7 +429,7 @@ public class AutoSequenceFactory {
         scheduler.add(new FollowPathCommand(path3, fa(90.00), debug)
                 .withName("Drive"));
 
-        scheduler.add(new IntakeCommand(Intake.IntakeState.REVERSE));
+        scheduler.add(new IntakeCommand(-1.0));
         scheduler.add(new WaitCommand(2.5));
         ArrayList<CurvePoint> path4 = new ArrayList<>();
         path4.add(new CurvePoint(-4.50, y(15.18), 0.60, 0.40, 10.00, Math.toRadians(60.0), 0.60));
@@ -441,7 +440,7 @@ public class AutoSequenceFactory {
         scheduler.add(new FollowPathCommand(path4, fa(-90.00), debug)
                 .withName("DriveBack"));
 
-        scheduler.add(new IntakeCommand(Intake.IntakeState.OFF));
+        scheduler.add(new IntakeCommand(0.0));
     }
 
 
@@ -451,7 +450,7 @@ public class AutoSequenceFactory {
 
         scheduler.add(new SetInitialPoseCommand(-56, y(14.00), h(0.00)).withName("Start Pose"));
 
-        intake.changeState(Intake.IntakeState.FORWARD);
+        intake.setPowers(1.0, 1.0);
 
         scheduler.add(new AutoIntakeCommand(-90.00, true, 5.0, 0, 60)
                 .withName("Husky Drive"));

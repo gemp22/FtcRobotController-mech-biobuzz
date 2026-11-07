@@ -25,9 +25,19 @@ public class CommandFactory {
 
         switch (className) {
             case "IntakeCommand":
-                if (args.isEmpty()) throw new IllegalArgumentException("IntakeCommand requires a state argument.");
-                Intake.IntakeState state = Intake.IntakeState.valueOf(parseEnumName(args.get(0)));
-                return new IntakeCommand(state);
+                if (args.isEmpty()) throw new IllegalArgumentException("IntakeCommand requires a power or state argument.");
+                String firstArg = parseEnumName(args.get(0));
+                if ("FORWARD".equalsIgnoreCase(firstArg)) return new IntakeCommand(1.0, 1.0);
+                if ("REVERSE".equalsIgnoreCase(firstArg)) return new IntakeCommand(-1.0, -1.0);
+                if ("OFF".equalsIgnoreCase(firstArg)) return new IntakeCommand(0.0, 0.0);
+                if (args.size() == 1) {
+                    double p = Double.parseDouble(firstArg);
+                    return new IntakeCommand(p, p);
+                } else {
+                    double p1 = Double.parseDouble(firstArg);
+                    double p2 = Double.parseDouble(args.get(1));
+                    return new IntakeCommand(p1, p2);
+                }
 
             case "SetInitialPoseCommand":
                 if (args.size() < 3) throw new IllegalArgumentException("SetInitialPoseCommand requires [x, y, heading] arguments.");

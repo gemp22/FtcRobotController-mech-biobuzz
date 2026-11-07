@@ -134,6 +134,10 @@ public class FlowerWedge {
         return targetPosition;
     }
 
+    public boolean isManualMode() {
+        return isManualMode;
+    }
+
     /**
      * Sets open-loop raw power scaling factors, switching to manual mode.
      * @param power Direct power command from -1.0 (downwards) to 1.0 (upwards).
