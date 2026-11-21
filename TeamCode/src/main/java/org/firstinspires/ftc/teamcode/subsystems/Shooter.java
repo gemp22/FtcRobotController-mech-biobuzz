@@ -1,220 +1,283 @@
 package org.firstinspires.ftc.teamcode.subsystems;
 
-import com.qualcomm.robotcore.hardware.CRServo;
 import com.qualcomm.robotcore.hardware.DcMotor;
-import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
-import com.qualcomm.robotcore.hardware.Servo;
-import com.qualcomm.robotcore.util.ElapsedTime;
+import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.util.Range;
-import org.firstinspires.ftc.robotcore.external.Telemetry;
 
+import org.firstinspires.ftc.robotcore.external.Telemetry;
+import org.firstinspires.ftc.robotcore.external.navigation.CurrentUnit;
 import org.firstinspires.ftc.teamcode.hardware.RobotHardware;
-import org.firstinspires.ftc.teamcode.util.BallColor;
-import org.firstinspires.ftc.teamcode.util.HuskyLensUtil;
 import org.firstinspires.ftc.teamcode.util.FlyWheel;
 
-import java.util.Locale;
-
-
 /**
- * The shooter subsystem is responsible for collecting balls from the field,
- * transporting them internally, detecting their color, and managing the gates
- * that release them to the shooter.
+ * The Shooter subsystem manages the dual shooter motors.
+ * Controlled directly via open-loop power (not PID).
  */
 public class Shooter {
 
-    // --- Constants ---
-    public final FlyWheel flyWheel1;
-    public final FlyWheel flyWheel2;
-    private static final double shooter_ROLLER_SPEED = 1.0;
-
-    private static final double shooter_ROLLER_SPEED_FORWARD = 1.0;
-    private static final double shooter_ROLLER_SPEED_BACKWARD = -1.0;
-
-    private static final double CRSERVO_FORWARD_POWER = 1.0;
-    private static final double CRSERVO_REVERSE_POWER = -1.0;
-    private static final double CRSERVO_STOP_POWER = 0.0;
-    private static final double ROLLER_BED_SPEED_INCREMENT = 0.1;
-    private static final long GATE_OPEN_DURATION_MS = 3000;
-
-    // --- Constants for Shake Mode ---
-    private static final long ROLLER_BED_SHAKE_FORWARD_MS = 300;
-    private static final long ROLLER_BED_SHAKE_REVERSE_MS = 400;
-    private static final double ROLLER_BED_SHAKE_SPEED = 0.7;
-
-    private boolean isCameraSensingEnabled = false;
-
-    private static final double LEFT_GATE_OPEN_POS = 1;
-    private static final double LEFT_GATE_CLOSE_POS = 0.279;
-    private static final double MID_GATE_OPEN_POS = 0;
-    private static final double MID_GATE_CLOSE_POS = .743;
-    private static final double RIGHT_GATE_OPEN_POS = 0;
-    private static final double RIGHT_GATE_CLOSE_POS = 0.74;
-
-
-    // --- enum for the shooter states ---
-    public enum shooterState {
-        OFF,
-        FORWARD,
-        REVERSE
-    }
-
-    public enum FeederPosition {
-        UP,
-        DOWN
+    public enum ControlMode {
+        POWER,
+        PID
     }
 
     // --- Hardware ---
-    private DcMotorEx motor1;
-    private DcMotorEx motor2;
+    private final DcMotorEx motor1;
+    private final DcMotorEx motor2;
+
+    public final FlyWheel flyWheel1;
+    public final FlyWheel flyWheel2;
+
     // --- State ---
-
-
-    private shooterState currentshooterState = shooterState.OFF;
-    private shooterState previousshooterState = shooterState.OFF;
-
-    private FeederPosition currentFeederPosition = FeederPosition.DOWN;
-    private double lastFeederUpPosition = 0;
-
+    private ControlMode controlMode = ControlMode.POWER;
+    private double shooter1Power = 0.0;
+    private double shooter2Power = 0.0;
+    private double shooter1TargetRPM = 0.0;
+    private double shooter2TargetRPM = 0.0;
     private double forwardRPM = 2200.0;
 
-
-    // --- Flag to control color sensor updates ---private boolean isColorSensingEnabled = false;
-
-    // --- Flag to control HuskyLens camera updates ---
-
-    // --- State variables to track last set power ---
-//    private double lastshooterRollerPower = -999;
+    private static final double TICKS_PER_REVOLUTION = 28.0;
 
     public Shooter(RobotHardware robot) {
         this.motor1 = robot.shooterMotor1;
         this.motor2 = robot.shooterMotor2;
 
-        // NEW: Cast motors to DcMotorEx to support velocity-based PIDF control
+        if (this.motor1 != null) {
+            this.motor1.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
+            this.motor1.setDirection(DcMotorSimple.Direction.REVERSE);
+            this.motor1.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
+        }
+
+        if (this.motor2 != null) {
+            this.motor2.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
+            this.motor2.setDirection(DcMotorSimple.Direction.FORWARD);
+            this.motor2.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
+        }
+
         this.flyWheel1 = new FlyWheel(motor1, FlyWheel.FlyWheelNum.ONE);
         this.flyWheel2 = new FlyWheel(motor2, FlyWheel.FlyWheelNum.TWO);
-
-        // NEW: Set PIDF coefficients (kP, kI, kD, kF)
-        // 0.5 kF provides ~50% baseline power for the 6000 RPM motors
-//        this.rollerController.setPIDFCoefficients(0.01, 0.0, 0.0, 0.5);
-
-        /* --- OLD CODE (PRE-PIDF) ---
-        this.shooterRoller.setDirection(DcMotor.Direction.FORWARD);
-        this.shooterRoller2.setDirection(DcMotor.Direction.FORWARD);
-        this.shooterRoller.setPower(0);
-        this.shooterRoller2.setPower(0);
-        */
     }
 
-    // --- High-Level Control Methods ---
-
-
-
-
-
-
-
     /**
-     * Directly sets the state of the main shooter roller.
-     * @param on True to turn the roller on, false to turn it off.
-     */
-
-
-
-
-
-    /**
-     * This method handles state updates for the shooter roller.
-     * Uses the PIDF controller for forward motion and manual power for reverse.
+     * Periodic update method. Applies configured power levels in POWER mode or executes PID in PID mode.
      */
     public void update() {
-
-
-        flyWheel1.update();
-        flyWheel2.update();
-
+        if (controlMode == ControlMode.POWER) {
+            if (motor1 != null) motor1.setPower(shooter1Power);
+            if (motor2 != null) motor2.setPower(shooter2Power);
+        } else {
+            if (flyWheel1 != null) {
+                flyWheel1.setRPM(shooter1TargetRPM);
+                flyWheel1.update();
+            }
+            if (flyWheel2 != null) {
+                flyWheel2.setRPM(shooter2TargetRPM);
+                flyWheel2.update();
+            }
+        }
     }
 
-
     /**
-     * Stops all motors and resets the subsystem state.
+     * Stops all shooter motors and resets power and RPM setpoints to zero.
      */
     public void stop() {
-        // NEW: Stop the PID controller (handles resetting motor power to 0)
-        flyWheel1.stop();
-        flyWheel2.stop();
-
-
+        shooter1Power = 0.0;
+        shooter2Power = 0.0;
+        shooter1TargetRPM = 0.0;
+        shooter2TargetRPM = 0.0;
+        if (motor1 != null) motor1.setPower(0.0);
+        if (motor2 != null) motor2.setPower(0.0);
+        if (flyWheel1 != null) flyWheel1.stop();
+        if (flyWheel2 != null) flyWheel2.stop();
     }
 
+    public void setControlMode(ControlMode mode) {
+        this.controlMode = mode;
+        if (mode == ControlMode.POWER) {
+            if (flyWheel1 != null) flyWheel1.setRPM(0);
+            if (flyWheel2 != null) flyWheel2.setRPM(0);
+        }
+    }
 
+    public ControlMode getControlMode() {
+        return controlMode;
+    }
 
+    public void toggleControlMode() {
+        setControlMode(controlMode == ControlMode.POWER ? ControlMode.PID : ControlMode.POWER);
+    }
 
+    public void setShooter1TargetRPM(double rpm) {
+        this.shooter1TargetRPM = Range.clip(rpm, -6000.0, 6000.0);
+        if (flyWheel1 != null) flyWheel1.setRPM(this.shooter1TargetRPM);
+    }
 
-    /**
-     * Sets the target RPM for the FORWARD shooter state.
-     * @param rpm The target RPM.
-     */
-    public void setForwardRPM(double rpm) {
-        this.forwardRPM = rpm;
-        // If we are currently in FORWARD state, update the controller immediately
-//        if (currentshooterState == shooterState.FORWARD) {
-        flyWheel1.setRPM(forwardRPM);
-        flyWheel2.setRPM(forwardRPM);
-//        }
+    public void setShooter2TargetRPM(double rpm) {
+        this.shooter2TargetRPM = Range.clip(rpm, -6000.0, 6000.0);
+        if (flyWheel2 != null) flyWheel2.setRPM(this.shooter2TargetRPM);
+    }
+
+    public void setTargetRPMs(double rpm1, double rpm2) {
+        setShooter1TargetRPM(rpm1);
+        setShooter2TargetRPM(rpm2);
+    }
+
+    public double getShooter1TargetRPM() {
+        return shooter1TargetRPM;
+    }
+
+    public double getShooter2TargetRPM() {
+        return shooter2TargetRPM;
+    }
+
+    public void incrementP(double delta, int activeMotorIndex) {
+        if (activeMotorIndex == 2 || activeMotorIndex < 0) if (flyWheel1 != null) flyWheel1.incrementP(delta);
+        if (activeMotorIndex == 3 || activeMotorIndex < 0) if (flyWheel2 != null) flyWheel2.incrementP(delta);
+    }
+
+    public void incrementI(double delta, int activeMotorIndex) {
+        if (activeMotorIndex == 2 || activeMotorIndex < 0) if (flyWheel1 != null) flyWheel1.incrementI(delta);
+        if (activeMotorIndex == 3 || activeMotorIndex < 0) if (flyWheel2 != null) flyWheel2.incrementI(delta);
+    }
+
+    public void incrementD(double delta, int activeMotorIndex) {
+        if (activeMotorIndex == 2 || activeMotorIndex < 0) if (flyWheel1 != null) flyWheel1.incrementD(delta);
+        if (activeMotorIndex == 3 || activeMotorIndex < 0) if (flyWheel2 != null) flyWheel2.incrementD(delta);
+    }
+
+    public void incrementF(double delta, int activeMotorIndex) {
+        if (activeMotorIndex == 2 || activeMotorIndex < 0) if (flyWheel1 != null) flyWheel1.incrementF(delta);
+        if (activeMotorIndex == 3 || activeMotorIndex < 0) if (flyWheel2 != null) flyWheel2.incrementF(delta);
+    }
+
+    public void setShooter1Power(double power) {
+        this.shooter1Power = Range.clip(power, -1.0, 1.0);
+    }
+
+    public void setShooter2Power(double power) {
+        this.shooter2Power = Range.clip(power, -1.0, 1.0);
+    }
+
+    public void setPowers(double shooter1Power, double shooter2Power) {
+        setShooter1Power(shooter1Power);
+        setShooter2Power(shooter2Power);
     }
 
     public void setForwardPower(double power) {
-        flyWheel1.setPower(power);
-        flyWheel2.setPower(power);
+        setShooter1Power(power);
+        setShooter2Power(power);
     }
 
-    /**
-     * Gets the current target RPM for the FORWARD shooter state.
-     * @return The target RPM.
-     */
+    public void incrementShooter1Power(double increment) {
+        setShooter1Power(shooter1Power + increment);
+    }
+
+    public void incrementShooter2Power(double increment) {
+        setShooter2Power(shooter2Power + increment);
+    }
+
+    public double getShooter1Power() {
+        return shooter1Power;
+    }
+
+    public double getShooter2Power() {
+        return shooter2Power;
+    }
+
+    public double getShooter1RPM() {
+        if (motor1 == null) return 0.0;
+        return (motor1.getVelocity() * 60.0) / TICKS_PER_REVOLUTION;
+    }
+
+    public double getShooter2RPM() {
+        if (motor2 == null) return 0.0;
+        return (motor2.getVelocity() * 60.0) / TICKS_PER_REVOLUTION;
+    }
+
+    public DcMotorEx getMotor1() {
+        return motor1;
+    }
+
+    public DcMotorEx getMotor2() {
+        return motor2;
+    }
+
+    public void setForwardRPM(double rpm) {
+        this.forwardRPM = rpm;
+    }
+
     public double getForwardRPM() {
         return forwardRPM;
     }
 
-    /**
-     * Enables or disables debugging for the shooter roller PIDF controller.
-     * @param enable True to enable, false to disable.
-     */
     public void setDebug(boolean enable) {
-        flyWheel1.setDebug(enable);
-        flyWheel2.setDebug(enable);
+        if (flyWheel1 != null) flyWheel1.setDebug(enable);
+        if (flyWheel2 != null) flyWheel2.setDebug(enable);
     }
-
-    /**
-     * Enables debug plotting for a specific color sensor.
-     * Disables debugging on all others.
-     * @param sensorIndex 0 for Left, 1 for Mid, 2 for Right. Use -1 to disable all.
-     */
-    public void setDebug(int sensorIndex) {
-    }
-
-
-    // --- Private Helper Methods ---
 
     public boolean isDebugEnabled() {
-        return flyWheel1.isDebugEnabled() || flyWheel2.isDebugEnabled();
+        return (flyWheel1 != null && flyWheel1.isDebugEnabled()) || (flyWheel2 != null && flyWheel2.isDebugEnabled());
     }
-    /**
-     * Manages the state machine for the roller bed shake mode.
-     * Should only be called from update() when isShakeModeOn is true.
-     */
 
+    public double getShooter1CurrentAmps() {
+        return (motor1 != null) ? motor1.getCurrent(CurrentUnit.AMPS) : 0.0;
+    }
 
-    // --- Telemetry Methods ---
+    public double getShooter2CurrentAmps() {
+        return (motor2 != null) ? motor2.getCurrent(CurrentUnit.AMPS) : 0.0;
+    }
 
+    public double getShooter1Velocity() {
+        return (motor1 != null) ? motor1.getVelocity() : 0.0;
+    }
 
+    public double getShooter2Velocity() {
+        return (motor2 != null) ? motor2.getVelocity() : 0.0;
+    }
 
+    public int getShooter1EncoderPosition() {
+        return (motor1 != null) ? motor1.getCurrentPosition() : 0;
+    }
 
+    public int getShooter2EncoderPosition() {
+        return (motor2 != null) ? motor2.getCurrentPosition() : 0;
+    }
 
+    public void addDebugTelemetry(Telemetry telemetry) {
+        telemetry.addLine("\n=== SHOOTER SUBSYSTEM DIAGNOSTICS ===");
+        telemetry.addData("Shooter Control Mode", controlMode);
 
+        if (controlMode == ControlMode.POWER) {
+            telemetry.addData("Shooter Motor 1", motor1 != null ? "CONNECTED" : "NOT FOUND");
+            telemetry.addData("  > Power", "%.2f", shooter1Power);
+            telemetry.addData("  > RPM / Velocity", "%.0f RPM (%.1f t/s)", getShooter1RPM(), getShooter1Velocity());
+            telemetry.addData("  > Encoder Ticks", getShooter1EncoderPosition());
+            telemetry.addData("  > Current Draw", "%.2f A", getShooter1CurrentAmps());
 
+            telemetry.addData("Shooter Motor 2", motor2 != null ? "CONNECTED" : "NOT FOUND");
+            telemetry.addData("  > Power", "%.2f", shooter2Power);
+            telemetry.addData("  > RPM / Velocity", "%.0f RPM (%.1f t/s)", getShooter2RPM(), getShooter2Velocity());
+            telemetry.addData("  > Encoder Ticks", getShooter2EncoderPosition());
+            telemetry.addData("  > Current Draw", "%.2f A", getShooter2CurrentAmps());
+        } else {
+            // PID Mode - ONLY display PID values (P, I, D, F), Target RPM, Actual RPM, and Error
+            telemetry.addLine("\n--- SHOOTER 1 PID TUNING ---");
+            telemetry.addData("Shooter 1 RPM", "Target: %.0f | Actual: %.0f (Error: %.0f)",
+                    shooter1TargetRPM, getShooter1RPM(), shooter1TargetRPM - getShooter1RPM());
+            if (flyWheel1 != null) {
+                telemetry.addData("Shooter 1 PIDF", "P: %.5f | I: %.5f | D: %.5f | F: %.5f",
+                        flyWheel1.getkP(), flyWheel1.getkI(), flyWheel1.getkD(), flyWheel1.getkF());
+            }
+            telemetry.addData("Shooter 1 Current", "%.2f A (Vel: %.1f t/s)", getShooter1CurrentAmps(), getShooter1Velocity());
+
+            telemetry.addLine("\n--- SHOOTER 2 PID TUNING ---");
+            telemetry.addData("Shooter 2 RPM", "Target: %.0f | Actual: %.0f (Error: %.0f)",
+                    shooter2TargetRPM, getShooter2RPM(), shooter2TargetRPM - getShooter2RPM());
+            if (flyWheel2 != null) {
+                telemetry.addData("Shooter 2 PIDF", "P: %.5f | I: %.5f | D: %.5f | F: %.5f",
+                        flyWheel2.getkP(), flyWheel2.getkI(), flyWheel2.getkD(), flyWheel2.getkF());
+            }
+            telemetry.addData("Shooter 2 Current", "%.2f A (Vel: %.1f t/s)", getShooter2CurrentAmps(), getShooter2Velocity());
+        }
+    }
 }
-
-

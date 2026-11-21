@@ -175,8 +175,8 @@ public class RobotHardware {
         frontRightDrive = hardwareMap.get(DcMotor.class, FRONT_RIGHT_DRIVE_NAME);
         backRightDrive = hardwareMap.get(DcMotor.class, BACK_RIGHT_DRIVE_NAME);
         odo = hardwareMap.get(GoBildaPinpointDriver.class, ODO_NAME);
-        intakeMotor = hardwareMap.get(DcMotorEx.class, INTAKE_MOTOR_1_NAME);
-        feederMotor = hardwareMap.get(DcMotorEx.class, INTAKE_MOTOR_2_NAME);
+        intakeMotor = hardwareMap.get(DcMotorEx.class, INTAKE_MOTOR_2_NAME); // intake_roller_2
+        feederMotor = hardwareMap.get(DcMotorEx.class, INTAKE_MOTOR_1_NAME); // intake_roller_1
         intakeServo = hardwareMap.get(Servo.class, INTAKE_SERVO_NAME);
         shooterMotor1 = hardwareMap.get(DcMotorEx.class, SHOOTER_MOTOR_1_NAME);
         shooterMotor2 = hardwareMap.get(DcMotorEx.class, SHOOTER_MOTOR_2_NAME);
@@ -191,10 +191,16 @@ public class RobotHardware {
 
         try { liftServo = hardwareMap.get(CRServo.class, FLOWER_SERVO_NAME); } catch (Exception ignored) {}
         try { liftEncoder = hardwareMap.get(DcMotorEx.class, FLOWER_ENCODER_NAME); } catch (Exception ignored) {}
-        try { liftLimitSwitchBottom = hardwareMap.get(TouchSensor.class, FLOWER_LIMIT_SWITCH_BACK_NAME); } catch (Exception ignored) {}
-        try { liftLimitSwitchTop = hardwareMap.get(TouchSensor.class, FLOWER_LIMIT_SWITCH_OUT_NAME); } catch (Exception ignored) {}
+        if (liftEncoder == null) {
+            liftEncoder = intakeMotor; // Lift encoder is connected to the intake_roller_2 encoder port
+        }
+
         try { liftLimitSwitch = hardwareMap.get(TouchSensor.class, FLOWER_LIMIT_SWITCH_NAME); } catch (Exception ignored) {}
-        if (liftLimitSwitchBottom == null) liftLimitSwitchBottom = liftLimitSwitch;
+        try { liftLimitSwitchBottom = hardwareMap.get(TouchSensor.class, FLOWER_LIMIT_SWITCH_BACK_NAME); } catch (Exception ignored) {}
+        if (liftLimitSwitchBottom == null) {
+            liftLimitSwitchBottom = liftLimitSwitch; // Only lift_limit_switch is used for the bottom limit
+        }
+        liftLimitSwitchTop = null; // No top limit switch is used
 
 
         // Intake & Ball Transport

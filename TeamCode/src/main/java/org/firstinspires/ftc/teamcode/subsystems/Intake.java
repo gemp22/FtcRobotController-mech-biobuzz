@@ -2,14 +2,17 @@ package org.firstinspires.ftc.teamcode.subsystems;
 
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
-import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.Servo;
 import com.qualcomm.robotcore.util.Range;
 
 import org.firstinspires.ftc.robotcore.external.Telemetry;
+import org.firstinspires.ftc.robotcore.external.navigation.CurrentUnit;
 import org.firstinspires.ftc.teamcode.hardware.RobotHardware;
 import org.firstinspires.ftc.teamcode.util.FlowerWedge;
 import org.firstinspires.ftc.teamcode.util.HuskyLensUtil;
+import org.firstinspires.ftc.teamcode.util.UdpClientPlot;
+
+import java.util.Locale;
 
 /**
  * The Intake subsystem is responsible for collecting game pieces from the field,
@@ -91,6 +94,12 @@ public class Intake {
 
     private double forwardRPM = 2200.0;
 
+    // --- DEBUGGING ---
+    private boolean isDebugEnabled = false;
+    private UdpClientPlot plotClient;
+    private String plotClientHost = "192.168.43.100";
+    private int plotClientPort = 7778;
+
     // =========================================================================
     // CONSTRUCTOR
     // =========================================================================
@@ -137,6 +146,24 @@ public class Intake {
         wedgeController.update();
 
         isLimitPressed = wedgeController.isBottomLimitPressed();
+
+        if (isDebugEnabled && plotClient != null) {
+            long time = System.currentTimeMillis();
+            plotClient.sendLineY(time, getIntakeRPM(), 1);
+            plotClient.sendLineY(time, getFeederRPM(), 2);
+            plotClient.sendLineY2(time, intakePower, 1);
+            plotClient.sendLineY2(time, feederPower, 2);
+
+            double intakeAmp = (intakeMotor != null) ? intakeMotor.getCurrent(CurrentUnit.AMPS) : 0.0;
+            double feederAmp = (feederMotor != null) ? feederMotor.getCurrent(CurrentUnit.AMPS) : 0.0;
+            plotClient.sendLineY2(time, intakeAmp, 3);
+            plotClient.sendLineY2(time, feederAmp, 4);
+
+            plotClient.sendKeyValue(time, "Intake Servo Ticks", String.format(Locale.US, "%.3f", currentIntakePostionTicks));
+            plotClient.sendKeyValue(time, "Intake Preset", currentIntakePosition.toString());
+            plotClient.sendKeyValue(time, "Lift Pos Ticks", String.valueOf(wedgeController.getLiftPosition()));
+            plotClient.sendKeyValue(time, "Ball Detected", isBallInFront() ? "YES" : "NO");
+        }
     }
 
     public FlowerWedge getWedgeController() {
@@ -265,14 +292,17 @@ public class Intake {
             case UP:
                 intakeServo.setPosition(INTAKE_SERVO_UP_POS);
                 currentIntakePostionTicks = INTAKE_SERVO_UP_POS;
+                previousIntakePosition = INTAKE_SERVO_UP_POS;
                 break;
             case MID:
                 intakeServo.setPosition(INTAKE_SERVO_MID_POS);
                 currentIntakePostionTicks = INTAKE_SERVO_MID_POS;
+                previousIntakePosition = INTAKE_SERVO_MID_POS;
                 break;
             case LOW:
                 intakeServo.setPosition(INTAKE_SERVO_LOW_POS);
                 currentIntakePostionTicks = INTAKE_SERVO_LOW_POS;
+                previousIntakePosition = INTAKE_SERVO_LOW_POS;
                 break;
         }
     }
@@ -289,7 +319,7 @@ public class Intake {
         return currentIntakePosition;
     }
 
-    public double getIntakePostionTicks() {
+    public double getIntakePositionTicks() {
         return currentIntakePostionTicks;
     }
 
@@ -298,6 +328,7 @@ public class Intake {
     public void incrementIntakePosition(double increment) {
         if (intakeServo != null) {
             intakeServo.setPosition(previousIntakePosition + increment);
+            previousIntakePosition = previousIntakePosition + increment;
         }
     }
 
@@ -324,9 +355,79 @@ public class Intake {
     }
 
     public void setDebug(boolean enable) {
+        if (enable && !this.isDebugEnabled) {
+            this.isDebugEnabled = true;
+            if (plotClient == null) {
+                plotClient = new UdpClientPlot(plotClientHost, plotClientPort);
+                if (plotClient.isInitialized()) {
+                    long initTime = System.currentTimeMillis();
+                    plotClient.sendYUnits(initTime, "RPM");
+                    plotClient.sendYLimits(initTime, 6000.0, -6000.0);
+                    plotClient.sendYUnits2(initTime + 1, "Power / Current(A)");
+                    plotClient.sendYLimits2(initTime + 1, 10.0, -1.0);
+
+                    plotClient.sendSeriesNameLine(initTime + 2, "Intake RPM", 1);
+                    plotClient.sendSeriesNameLine(initTime + 3, "Feeder RPM", 2);
+                    plotClient.sendSeriesNameLine2(initTime + 4, "Intake Power", 1);
+                    plotClient.sendSeriesNameLine2(initTime + 5, "Feeder Power", 2);
+                    plotClient.sendSeriesNameLine2(initTime + 6, "Intake Current (A)", 3);
+                    plotClient.sendSeriesNameLine2(initTime + 7, "Feeder Current (A)", 4);
+
+                    plotClient.sendTextMarker(initTime + 8, "Intake Subsystem Debug Enabled", "top");
+                }
+            }
+        } else if (!enable && this.isDebugEnabled) {
+            this.isDebugEnabled = false;
+            closeDebug();
+        }
+    }
+
+    public void setDebug(boolean enable, String host, int port) {
+        this.plotClientHost = host;
+        this.plotClientPort = port;
+        setDebug(enable);
     }
 
     public void setDebug(int sensorIndex) {
+        setDebug(sensorIndex >= 0);
+    }
+
+    public boolean isDebugEnabled() {
+        return isDebugEnabled;
+    }
+
+    public void closeDebug() {
+        if (plotClient != null) {
+            plotClient.close();
+            plotClient = null;
+        }
+        this.isDebugEnabled = false;
+    }
+
+    // --- Motor Sensor & State Getters ---
+
+    public int getIntakeEncoderPosition() {
+        return (intakeMotor != null) ? intakeMotor.getCurrentPosition() : 0;
+    }
+
+    public int getFeederEncoderPosition() {
+        return (feederMotor != null) ? feederMotor.getCurrentPosition() : 0;
+    }
+
+    public double getIntakeVelocity() {
+        return (intakeMotor != null) ? intakeMotor.getVelocity() : 0.0;
+    }
+
+    public double getFeederVelocity() {
+        return (feederMotor != null) ? feederMotor.getVelocity() : 0.0;
+    }
+
+    public double getIntakeCurrentAmps() {
+        return (intakeMotor != null) ? intakeMotor.getCurrent(CurrentUnit.AMPS) : 0.0;
+    }
+
+    public double getFeederCurrentAmps() {
+        return (feederMotor != null) ? feederMotor.getCurrent(CurrentUnit.AMPS) : 0.0;
     }
 
     // =========================================================================
@@ -335,5 +436,30 @@ public class Intake {
 
     public void addIntakeCameraTelemetry(Telemetry telemetry) {
         intakeCamera.addTelemetry(telemetry);
+    }
+
+    public void addDebugTelemetry(Telemetry telemetry) {
+        telemetry.addLine("\n=== INTAKE SUBSYSTEM DIAGNOSTICS ===");
+        telemetry.addData("Intake Motor", intakeMotor != null ? "CONNECTED" : "NOT FOUND");
+        telemetry.addData("  > Power", "%.2f", intakePower);
+        telemetry.addData("  > RPM / Velocity", "%.0f RPM (%.1f t/s)", getIntakeRPM(), getIntakeVelocity());
+        telemetry.addData("  > Encoder Ticks", getIntakeEncoderPosition());
+        telemetry.addData("  > Current Draw", "%.2f A", getIntakeCurrentAmps());
+
+        telemetry.addData("Feeder Motor", feederMotor != null ? "CONNECTED" : "NOT FOUND");
+        telemetry.addData("  > Power", "%.2f", feederPower);
+        telemetry.addData("  > RPM / Velocity", "%.0f RPM (%.1f t/s)", getFeederRPM(), getFeederVelocity());
+        telemetry.addData("  > Encoder Ticks", getFeederEncoderPosition());
+        telemetry.addData("  > Current Draw", "%.2f A", getFeederCurrentAmps());
+
+        telemetry.addData("Intake Servo Pos Ticks", "%.3f (Preset: %s)", currentIntakePostionTicks, currentIntakePosition);
+
+        telemetry.addLine("\n--- VISION (HuskyLens) ---");
+        addIntakeCameraTelemetry(telemetry);
+
+        telemetry.addLine("\n--- FLOWER WEDGE LIFT ---");
+        if (wedgeController != null) {
+            wedgeController.addTelemetry(telemetry);
+        }
     }
 }

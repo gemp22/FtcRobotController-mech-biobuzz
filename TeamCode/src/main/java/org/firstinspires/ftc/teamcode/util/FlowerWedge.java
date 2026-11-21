@@ -1,9 +1,9 @@
 package org.firstinspires.ftc.teamcode.util;
 
-
 import com.qualcomm.robotcore.hardware.CRServo;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
+import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.TouchSensor;
 import com.qualcomm.robotcore.util.Range;
 
@@ -45,14 +45,13 @@ public class FlowerWedge {
     private boolean isManualMode = true;
     private double manualPower = 0.0;
     private int estimatedPosition = MIN_HEIGHT;
+    private boolean isLimitBypassEnabled = false;
+    private boolean isServoInverted = false;
+    private boolean isEncoderInverted = false;
+    private int encoderOffset = 0;
 
     /**
      * Full Constructor: Accepts single CRServo, optional encoder, and dual limit switches.
-     *
-     * @param liftServo Continuous rotation servo actuating the lift.
-     * @param liftEncoder Encoder motor or external encoder for height ticks.
-     * @param bottomLimitSwitch Zero-point bottom hardware tactile limit sensor.
-     * @param topLimitSwitch Top boundary hardware tactile limit sensor.
      */
     public FlowerWedge(CRServo liftServo, DcMotorEx liftEncoder, TouchSensor bottomLimitSwitch, TouchSensor topLimitSwitch) {
         this.liftServo = liftServo;
@@ -99,18 +98,14 @@ public class FlowerWedge {
      */
     private void initHardware() {
         if (liftEncoder != null) {
-            liftEncoder.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
             liftEncoder.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
+            encoderOffset = liftEncoder.getCurrentPosition();
         }
         if (liftServo != null) {
             liftServo.setPower(0);
         }
     }
 
-    /**
-     * Configures the active localization mode.
-     * @param mode Selected mode: ENCODER, LIMIT_SWITCHES, or BOTH.
-     */
     public void setLocalizationMode(LocalizationMode mode) {
         this.localizationMode = mode;
     }
@@ -119,11 +114,6 @@ public class FlowerWedge {
         return localizationMode;
     }
 
-    /**
-     * Sets target position coordinate in encoder ticks.
-     * Clamps values safely within structural boundaries.
-     * @param target Desired destination height coordinate.
-     */
     public void setTargetPosition(int target) {
         int boundedTarget = Range.clip(target, MIN_HEIGHT, MAX_HEIGHT);
         isManualMode = false;
@@ -138,48 +128,70 @@ public class FlowerWedge {
         return isManualMode;
     }
 
-    /**
-     * Sets open-loop raw power scaling factors, switching to manual mode.
-     * @param power Direct power command from -1.0 (downwards) to 1.0 (upwards).
-     */
     public void setPower(double power) {
-        isManualMode = true;
-        manualPower = Range.clip(power, -1.0, 1.0);
+        if (Math.abs(power) > 0.05) {
+            isManualMode = true;
+            manualPower = Range.clip(power, -1.0, 1.0);
+        } else if (isManualMode) {
+            holdPosition();
+        }
     }
 
-    /**
-     * Evaluates bottom limit switch state.
-     * @return True if carriage is contacting physical bottom limit switch.
-     */
+    public void holdPosition() {
+        int currentPos = getLiftPosition();
+        this.targetPosition = Range.clip(currentPos, MIN_HEIGHT, MAX_HEIGHT);
+        this.isManualMode = false;
+        this.manualPower = 0.0;
+    }
+
+    public void setLimitBypass(boolean bypass) {
+        this.isLimitBypassEnabled = bypass;
+    }
+
+    public boolean isLimitBypassEnabled() {
+        return isLimitBypassEnabled;
+    }
+
+    public void setServoInverted(boolean inverted) {
+        this.isServoInverted = inverted;
+        if (liftServo != null) {
+            liftServo.setDirection(inverted ? CRServo.Direction.REVERSE : CRServo.Direction.FORWARD);
+        }
+    }
+
+    public boolean isServoInverted() {
+        return isServoInverted;
+    }
+
+    public void setEncoderInverted(boolean inverted) {
+        this.isEncoderInverted = inverted;
+    }
+
+    public boolean isEncoderInverted() {
+        return isEncoderInverted;
+    }
+
+    public int getRawEncoderPosition() {
+        return (liftEncoder != null) ? liftEncoder.getCurrentPosition() : 0;
+    }
+
     public boolean isBottomLimitPressed() {
         return bottomLimitSwitch != null && bottomLimitSwitch.isPressed();
     }
 
-    /**
-     * Evaluates top limit switch state.
-     * @return True if carriage is contacting physical top limit switch.
-     */
     public boolean isTopLimitPressed() {
         return topLimitSwitch != null && topLimitSwitch.isPressed();
     }
 
-    /**
-     * Evaluates the bottom limit switch (for backward compatibility).
-     * @return True if bottom limit switch is pressed.
-     */
     public boolean isLimitPressed() {
         return isBottomLimitPressed();
     }
 
-    /**
-     * Collects lift position according to current localization mode.
-     * @return Current lift height in encoder ticks or estimated height ticks.
-     */
     public int getLiftPosition() {
         if ((localizationMode == LocalizationMode.ENCODER || localizationMode == LocalizationMode.BOTH) && liftEncoder != null) {
-            return liftEncoder.getCurrentPosition();
+            int delta = liftEncoder.getCurrentPosition() - encoderOffset;
+            return isEncoderInverted ? -delta : delta;
         }
-        // In LIMIT_SWITCHES mode, return estimated position based on limit switches
         if (isBottomLimitPressed()) {
             estimatedPosition = MIN_HEIGHT;
         } else if (isTopLimitPressed()) {
@@ -188,33 +200,22 @@ public class FlowerWedge {
         return estimatedPosition;
     }
 
-    /**
-     * Resets encoder counts cleanly to zero points.
-     */
     public void resetEncoders() {
         if (liftEncoder != null) {
-            liftEncoder.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
-            liftEncoder.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
+            encoderOffset = liftEncoder.getCurrentPosition();
         }
         estimatedPosition = MIN_HEIGHT;
     }
 
-    /**
-     * Flushes internal operational state registers.
-     */
     public void reset() {
         resetEncoders();
     }
 
-    /**
-     * Periodic update method. Evaluates positioning and outputs power commands to the CRServo.
-     */
     public void update() {
         int currentPos = getLiftPosition();
 
-        // Auto-zero encoder on hitting bottom limit switch in BOTH or LIMIT_SWITCHES mode
         if (isBottomLimitPressed()) {
-            if (liftEncoder != null && Math.abs(liftEncoder.getCurrentPosition()) > 10) {
+            if (getLiftPosition() != 0) {
                 resetEncoders();
             }
             estimatedPosition = MIN_HEIGHT;
@@ -222,30 +223,25 @@ public class FlowerWedge {
             estimatedPosition = MAX_HEIGHT;
         }
 
-        // --- MANUAL MODE ---
         if (isManualMode) {
             applyPower(manualPower, currentPos);
             return;
         }
 
-        // --- AUTOMATIC NON-PID MODE ---
         double motorPower = 0.0;
         int error = targetPosition - currentPos;
 
         if (localizationMode == LocalizationMode.LIMIT_SWITCHES && liftEncoder == null) {
-            // Target positioning driven by limit switches
             if (targetPosition <= MIN_HEIGHT + TOLERANCE) {
                 motorPower = isBottomLimitPressed() ? 0.0 : -LIFT_SPEED;
             } else if (targetPosition >= MAX_HEIGHT - TOLERANCE) {
                 motorPower = isTopLimitPressed() ? 0.0 : LIFT_SPEED;
             } else {
-                // Intermediate position bang-bang tracking
                 if (Math.abs(error) > TOLERANCE) {
                     motorPower = (error > 0) ? LIFT_SPEED : -LIFT_SPEED;
                 }
             }
         } else {
-            // Encoder or Both mode bang-bang tracking
             if (Math.abs(error) > TOLERANCE) {
                 motorPower = (error > 0) ? LIFT_SPEED : -LIFT_SPEED;
             }
@@ -254,35 +250,28 @@ public class FlowerWedge {
         applyPower(motorPower, currentPos);
     }
 
-    /**
-     * Applies safe power to the CRServo after enforcing limit switch and software boundary protections.
-     * @param power Candidate power command.
-     * @param currentPos Current calculated vertical height tick level.
-     */
     private void applyPower(double power, int currentPos) {
         double safePower = power;
 
-        // Bottom limit safety: block downwards motion if bottom limit switch pressed
-        if (isBottomLimitPressed() && safePower < 0) {
-            safePower = 0;
-        }
+        if (!isLimitBypassEnabled) {
+            if (isBottomLimitPressed() && safePower < 0) {
+                safePower = 0;
+            }
 
-        // Top limit safety: block upwards motion if top limit switch pressed
-        if (isTopLimitPressed() && safePower > 0) {
-            safePower = 0;
-        }
+            if (isTopLimitPressed() && safePower > 0) {
+                safePower = 0;
+            }
 
-        // Encoder software position boundary safety
-        if (localizationMode != LocalizationMode.LIMIT_SWITCHES && liftEncoder != null) {
-            if (currentPos >= MAX_HEIGHT && safePower > 0) safePower = 0;
-            if (currentPos <= MIN_HEIGHT && safePower < 0) safePower = 0;
+            if (localizationMode != LocalizationMode.LIMIT_SWITCHES && liftEncoder != null) {
+//                if (currentPos >= MAX_HEIGHT && safePower > 0) safePower = 0;
+//                if (currentPos <= MIN_HEIGHT && safePower < 0) safePower = 0;
+            }
         }
 
         if (liftServo != null) {
             liftServo.setPower(safePower);
         }
 
-        // Update estimated position tracking when moving without encoder
         if (liftEncoder == null && safePower != 0) {
             if (safePower > 0 && estimatedPosition < MAX_HEIGHT) {
                 estimatedPosition += 15;
@@ -293,10 +282,6 @@ public class FlowerWedge {
         }
     }
 
-    /**
-     * Checks if lift position is at target within tolerance or limit switch reached.
-     * @return True if target location is achieved.
-     */
     public boolean atTarget() {
         if (targetPosition <= MIN_HEIGHT + TOLERANCE && isBottomLimitPressed()) {
             return true;
@@ -307,12 +292,15 @@ public class FlowerWedge {
         return Math.abs(targetPosition - getLiftPosition()) <= TOLERANCE;
     }
 
-
     public void addTelemetry(Telemetry telemetry) {
         telemetry.addData("Lift Mode", localizationMode);
         telemetry.addData("Lift Manual Mode", isManualMode);
+        telemetry.addData("Lift Limit Bypass", isLimitBypassEnabled ? "BYPASSED (OVERRIDE)" : "ACTIVE (PROTECTED)");
+        telemetry.addData("Lift Encoder Sensor", liftEncoder != null ? "FOUND (" + liftEncoder.getDeviceName() + ")" : "NULL / NOT FOUND");
+        telemetry.addData("Lift Raw Encoder Ticks", getRawEncoderPosition());
+        telemetry.addData("Lift Offset Ticks", encoderOffset);
+        telemetry.addData("Lift Calculated Pos", getLiftPosition());
         telemetry.addData("Lift Target Pos", targetPosition);
-        telemetry.addData("Lift Current Pos", getLiftPosition());
         telemetry.addData("Lift Bottom Limit", isBottomLimitPressed());
         telemetry.addData("Lift Top Limit", isTopLimitPressed());
         telemetry.addData("Lift Servo Power", liftServo != null ? liftServo.getPower() : 0.0);
