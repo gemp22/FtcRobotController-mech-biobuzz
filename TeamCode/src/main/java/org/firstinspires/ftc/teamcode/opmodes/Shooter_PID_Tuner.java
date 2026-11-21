@@ -171,6 +171,7 @@ public class Shooter_PID_Tuner extends OpMode {
                 shooter.flyWheel2.getkP(), shooter.flyWheel2.getkI(), shooter.flyWheel2.getkD(), shooter.flyWheel2.getkF()));
         telemetry.addData("Flywheel 1 RPM", "Tgt:%.0f | Act:%.0f", shooter.flyWheel1.getTargetRPM(), shooter.flyWheel1.getCurrentRPM());
         telemetry.addData("Flywheel 2 RPM", "Tgt:%.0f | Act:%.0f", shooter.flyWheel2.getTargetRPM(), shooter.flyWheel2.getCurrentRPM());
+        telemetry.addData("Wedge Power Input", -gamepad2.left_stick_y);
 
         telemetry.addLine("\n--- PS4 CONTROLS ---");
         telemetry.addLine("G1: Circle:FWD | Square:REV | Triangle:OFF");
