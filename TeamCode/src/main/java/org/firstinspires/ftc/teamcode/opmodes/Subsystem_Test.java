@@ -36,12 +36,18 @@ public class Subsystem_Test extends OpMode {
     private static final double D_INCREMENT = 0.0001;
     private static final double F_INCREMENT = 0.001;
 
-    // 0 = INTAKE MOTOR, 1 = FEEDER MOTOR, 2 = SHOOTER MOTOR 1, 3 = SHOOTER MOTOR 2
+    private static final double WEDGE_P_INCREMENT = 0.00001;
+    private static final double WEDGE_I_INCREMENT = 0.0001;
+    private static final double WEDGE_D_INCREMENT = 0.000001;
+    private static final double WEDGE_F_INCREMENT = 0.001;
+
+    // 0 = INTAKE MOTOR, 1 = FEEDER MOTOR, 2 = SHOOTER MOTOR 1, 3 = SHOOTER MOTOR 2, 4 = FLOWER WEDGE LIFT
     private static final String[] MOTOR_NAMES = {
             "INTAKE MOTOR",
             "FEEDER MOTOR",
             "SHOOTER MOTOR 1",
-            "SHOOTER MOTOR 2"
+            "SHOOTER MOTOR 2",
+            "FLOWER WEDGE LIFT"
     };
 
     // Subsystem Test Routines (0=A, 1=B, 2=C, 3=D, 4=E, 5=F, 6=G)
@@ -131,6 +137,8 @@ public class Subsystem_Test extends OpMode {
         }
 
         displayMenuUI();
+
+
     }
 
     @Override
@@ -228,17 +236,43 @@ public class Subsystem_Test extends OpMode {
         telemetry.update();
     }
 
+    private void displayControlsTelemetry() {
+        telemetry.addLine("\n=== GAMEPAD 1 (DRIVER CONTROLS) ===");
+        telemetry.addLine("  Left Stick: Drive / Strafe | Right Stick: Turn");
+        telemetry.addLine("  L/R Bumpers: Cycle Active Selection (" + MOTOR_NAMES[activeMotorIndex] + ")");
+        telemetry.addLine("  D-Pad U/D: Adj Speed/RPM/Pos | D-Pad R: Zero (0) | D-Pad L: Reverse");
+        telemetry.addLine("  A Button: Toggle Direction Swap (Multiplier: " + (motorDirectionMultiplier > 0 ? "1.0" : "-1.0") + ")");
+        telemetry.addLine("  B / X / Y: Deploy Intake Servo Presets (LOW / UP / MID)");
+        telemetry.addLine("  START: Toggle Drivetrain Active | BACK: Toggle Subsystem Debug");
+
+        telemetry.addLine("\n=== GAMEPAD 2 (OPERATOR / TUNER CONTROLS) ===");
+        telemetry.addLine("  L/R Bumpers: Cycle Active Selection (" + MOTOR_NAMES[activeMotorIndex] + ")");
+        telemetry.addLine("  R-Stick Click / START: Toggle Shooter Mode (POWER <-> PID)");
+
+        FlowerWedge wedge = (intake != null) ? intake.getWedgeController() : null;
+        if (activeMotorIndex == 4 && wedge != null) {
+            telemetry.addLine("  PID TUNING [LIFT]: DPAD U/D: P | DPAD R/L: I | B/A: D | Y/X: F");
+        } else if (shooter != null && shooter.getControlMode() == Shooter.ControlMode.PID) {
+            telemetry.addLine("  PID TUNING [SHOOTER]: DPAD U/D: P | DPAD R/L: I | B/A: D | Y/X: F");
+        }
+
+        telemetry.addLine("  Left Stick Y: Flower Wedge Manual Power");
+        telemetry.addLine("  Hold L-Trigger / L-Bumper: Bypass Lift Limit Switch & 0 Boundary");
+        telemetry.addLine("  Right Stick Y: Move Intake Servo Position Ticks");
+        telemetry.addLine("  Y / A Buttons: Step Intake Servo Position (+/- 0.05)");
+    }
+
     // =========================================================================
     // 4-MOTOR INDEPENDENT POWER & PID CONTROLLER
     // =========================================================================
 
     private void handle4MotorPowerControl() {
-        // Cycle Active Motor Selection (Bumpers on Gamepad 1 or Gamepad 2)
-        if (gamepad1.rightBumperWasPressed() || gamepad2.rightBumperWasPressed()) {
-            activeMotorIndex = (activeMotorIndex + 1) % 4;
+        // Cycle Active Motor/Actuator Selection (Bumpers on Gamepad 1 or Gamepad 2)
+        if (gamepad1.rightBumperWasPressed()) {
+            activeMotorIndex = (activeMotorIndex + 1) % MOTOR_NAMES.length;
         }
-        if (gamepad1.leftBumperWasPressed() || gamepad2.leftBumperWasPressed()) {
-            activeMotorIndex = (activeMotorIndex + 3) % 4;
+        if (gamepad1.leftBumperWasPressed()) {
+            activeMotorIndex = (activeMotorIndex + MOTOR_NAMES.length - 1) % MOTOR_NAMES.length;
         }
 
         // Toggle Shooter Control Mode (Gamepad 2 Right-Stick Click or Gamepad 2 Start)
@@ -253,7 +287,7 @@ public class Subsystem_Test extends OpMode {
             motorDirectionMultiplier *= -1.0;
         }
 
-        // Power or Target RPM adjustments for active motor
+        // Power or Target RPM/Position adjustments for active motor
         if (gamepad1.dpadUpWasPressed()) {
             adjustActiveMotorSpeed(INTAKE_SPEED_INCREMENT);
         }
@@ -267,7 +301,7 @@ public class Subsystem_Test extends OpMode {
             setActiveMotorSpeed(-1.0 * motorDirectionMultiplier);
         }
 
-        // Live PID tuning on Controller 2 when Shooter is in PID mode
+        // Live PID tuning on Controller 2
         handlePidTuning();
 
         // Safety Range Clipping
@@ -276,7 +310,7 @@ public class Subsystem_Test extends OpMode {
         shooter1TestSpeed = Range.clip(shooter1TestSpeed, -1.0, 1.0);
         shooter2TestSpeed = Range.clip(shooter2TestSpeed, -1.0, 1.0);
 
-        // Apply control commands to all 4 motors
+        // Apply control commands to all motors
         intake.setIntakePower(intakeTestSpeed);
         intake.setFeederPower(feederTestSpeed);
 
@@ -292,7 +326,20 @@ public class Subsystem_Test extends OpMode {
     }
 
     private void handlePidTuning() {
-        if (shooter != null && shooter.getControlMode() == Shooter.ControlMode.PID) {
+        FlowerWedge wedge = (intake != null) ? intake.getWedgeController() : null;
+
+        if (activeMotorIndex == 4 && wedge != null) {
+            // Tune Flower Wedge Lift PIDF on Controller 2
+            if (gamepad2.dpadUpWasPressed()) wedge.incrementP(WEDGE_P_INCREMENT);
+            if (gamepad2.dpadDownWasPressed()) wedge.incrementP(-WEDGE_P_INCREMENT);
+            if (gamepad2.dpadRightWasPressed()) wedge.incrementI(WEDGE_I_INCREMENT);
+            if (gamepad2.dpadLeftWasPressed()) wedge.incrementI(-WEDGE_I_INCREMENT);
+
+            if (gamepad2.bWasPressed()) wedge.incrementD(WEDGE_D_INCREMENT);
+            if (gamepad2.aWasPressed()) wedge.incrementD(-WEDGE_D_INCREMENT);
+            if (gamepad2.yWasPressed()) wedge.incrementF(WEDGE_F_INCREMENT);
+            if (gamepad2.xWasPressed()) wedge.incrementF(-WEDGE_F_INCREMENT);
+        } else if (shooter != null && shooter.getControlMode() == Shooter.ControlMode.PID) {
             if (gamepad2.dpadUpWasPressed()) shooter.incrementP(P_INCREMENT, activeMotorIndex);
             if (gamepad2.dpadDownWasPressed()) shooter.incrementP(-P_INCREMENT, activeMotorIndex);
             if (gamepad2.dpadRightWasPressed()) shooter.incrementI(I_INCREMENT, activeMotorIndex);
@@ -306,7 +353,11 @@ public class Subsystem_Test extends OpMode {
     }
 
     private void adjustActiveMotorSpeed(double delta) {
-        if (shooter != null && shooter.getControlMode() == Shooter.ControlMode.PID && (activeMotorIndex == 2 || activeMotorIndex == 3)) {
+        FlowerWedge wedge = (intake != null) ? intake.getWedgeController() : null;
+        if (activeMotorIndex == 4 && wedge != null) {
+            int posDelta = (delta > 0) ? 50 : -50;
+            wedge.setTargetPosition(wedge.getTargetPosition() + posDelta);
+        } else if (shooter != null && shooter.getControlMode() == Shooter.ControlMode.PID && (activeMotorIndex == 2 || activeMotorIndex == 3)) {
             double rpmDelta = (delta > 0) ? SHOOTER_RPM_INCREMENT : -SHOOTER_RPM_INCREMENT;
             if (activeMotorIndex == 2) shooter1TestRPM = Range.clip(shooter1TestRPM + rpmDelta, -6000.0, 6000.0);
             if (activeMotorIndex == 3) shooter2TestRPM = Range.clip(shooter2TestRPM + rpmDelta, -6000.0, 6000.0);
@@ -323,7 +374,12 @@ public class Subsystem_Test extends OpMode {
     }
 
     private void setActiveMotorSpeed(double speed) {
-        if (shooter != null && shooter.getControlMode() == Shooter.ControlMode.PID && (activeMotorIndex == 2 || activeMotorIndex == 3)) {
+        FlowerWedge wedge = (intake != null) ? intake.getWedgeController() : null;
+        if (activeMotorIndex == 4 && wedge != null) {
+            if (speed == 0.0) {
+                wedge.setTargetPosition(FlowerWedge.MIN_HEIGHT);
+            }
+        } else if (shooter != null && shooter.getControlMode() == Shooter.ControlMode.PID && (activeMotorIndex == 2 || activeMotorIndex == 3)) {
             double rpm = speed * 6000.0;
             if (activeMotorIndex == 2) shooter1TestRPM = rpm;
             if (activeMotorIndex == 3) shooter2TestRPM = rpm;
@@ -395,11 +451,11 @@ public class Subsystem_Test extends OpMode {
             double wedgeJoystick = -gamepad2.left_stick_y;
             wedge.setPower(wedgeJoystick);
 
-            if (gamepad2.dpadUpWasPressed()) {
-                wedge.setTargetPosition(wedge.getTargetPosition() + 50);
+            if (gamepad2.rightBumperWasPressed()) {
+                wedge.setTargetPosition(16500);
             }
-            if (gamepad2.dpadDownWasPressed()) {
-                wedge.setTargetPosition(wedge.getTargetPosition() - 50);
+            if (gamepad2.rightTriggerWasPressed()) {
+                wedge.setTargetPosition(0);
             }
         }
 
@@ -410,6 +466,7 @@ public class Subsystem_Test extends OpMode {
         }
 
         // Telemetry Reporting
+        telemetry.addLine(String.format(">>> ACTIVE SELECTION: [ %s ] <<<", MOTOR_NAMES[activeMotorIndex]));
         telemetry.addData("Debug Mode (BACK)", isIntakeDebugEnabled ? "ENABLED" : "DISABLED (Press BACK)");
 
         if (isIntakeDebugEnabled) {
@@ -469,18 +526,7 @@ public class Subsystem_Test extends OpMode {
             }
         }
 
-        telemetry.addLine("\n--- CONTROLS ---");
-        telemetry.addLine("G1/G2: BACK: Toggle Subsystem Debug Mode (ON/OFF)");
-        telemetry.addLine("G2: R-Stick Click / START: Toggle Shooter Control Mode (POWER <-> PID)");
-        if (shooter != null && shooter.getControlMode() == Shooter.ControlMode.PID) {
-            telemetry.addLine("G2 TUNING (PID): DPAD U/D: P | DPAD R/L: I | B/A: D | Y/X: F");
-        }
-        telemetry.addLine("G1/G2: L/R Bumper: Cycle Active Motor (Intake/Feeder/Shooter1/Shooter2)");
-        telemetry.addLine("G1: A Button: Toggle Direction Swap for D-Pad Left");
-        telemetry.addLine("G1: DPAD U/D: Adjust Speed/RPM (+/-) | DPAD Right: Zero (0) | DPAD Left: Rev/Swap Dir");
-        telemetry.addLine("G1: B: LOW | X: UP | Y: MID (Deploy) | START: Toggle Drive");
-        telemetry.addLine("G2: Left Stick Y: Flower Wedge Manual Power | Hold L-Trigger/L-Bumper: Bypass Limit Switch");
-        telemetry.addLine("G2: Right Stick Y: Move Intake Servo Position");
+        displayControlsTelemetry();
     }
 
     private void runServoTest() {
@@ -506,8 +552,8 @@ public class Subsystem_Test extends OpMode {
 
         handle4MotorPowerControl();
 
+        telemetry.addLine(String.format(">>> ACTIVE SELECTION: [ %s ] <<<", MOTOR_NAMES[activeMotorIndex]));
         telemetry.addLine("\n--- 4-MOTOR INDEPENDENT POWER & PID CONTROLS ---");
-        telemetry.addData("Active Motor Selected", MOTOR_NAMES[activeMotorIndex]);
 
         if (shooter != null) {
             telemetry.addData("Shooter Control Mode", shooter.getControlMode());
@@ -527,13 +573,7 @@ public class Subsystem_Test extends OpMode {
         }
         telemetry.addData("Drivetrain Active", isDrivetrainEnabled);
 
-        telemetry.addLine("\n--- CONTROLS ---");
-        telemetry.addLine("G2: R-Stick Click / START: Toggle Shooter Control Mode (POWER <-> PID)");
-        if (shooter != null && shooter.getControlMode() == Shooter.ControlMode.PID) {
-            telemetry.addLine("G2 TUNING (PID): DPAD U/D: P | DPAD R/L: I | B/A: D | Y/X: F");
-        }
-        telemetry.addLine("G1/G2: L/R Bumper: Cycle Active Motor | G1: A: Toggle Direction Swap");
-        telemetry.addLine("G1: DPAD U/D: Adjust Speed/RPM | DPAD Right: Zero (0) | DPAD Left: Rev/Swap Dir");
+        displayControlsTelemetry();
     }
 
     private void runSensorTest() {

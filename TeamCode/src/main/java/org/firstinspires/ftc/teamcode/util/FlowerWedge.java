@@ -11,7 +11,7 @@ import org.firstinspires.ftc.robotcore.external.Telemetry;
 
 /**
  * Low-level hardware controller driver object for the linear lift assembly.
- * Powered by a continuous rotation servo (CRServo) with non-PID power actuation.
+ * Powered by a continuous rotation servo (CRServo) with PID/PIDF position control.
  * Supports localization via Encoder, Limit Switches, or Both simultaneously.
  */
 public class FlowerWedge {
@@ -34,11 +34,16 @@ public class FlowerWedge {
     // --- Localization Configuration ---
     private LocalizationMode localizationMode;
 
+    // --- PID Position Controller ---
+    private final PIDController pidController = new PIDController(0.00011, 0.0000, 0.000004, 0.0);
+
     // --- Hardcoded Structural Safety Limits (Ticks) ---
-    public static final int MAX_HEIGHT = 2690;
+    public static final int MAX_HEIGHT = 19000;
+    public static final int BOTTOM_LIMIT_POSITION = 500;
     public static final int MIN_HEIGHT = 0;
-    public static final int TOLERANCE = 25;
-    private static final double LIFT_SPEED = 1.0;
+    public static final int TOLERANCE = 250;
+
+    private static final double LIFT_SPEED = 0.1;
 
     // --- State Registers ---
     private int targetPosition = 0;
@@ -49,6 +54,7 @@ public class FlowerWedge {
     private boolean isServoInverted = false;
     private boolean isEncoderInverted = false;
     private int encoderOffset = 0;
+    private boolean wasBottomLimitPressed = false;
 
     /**
      * Full Constructor: Accepts single CRServo, optional encoder, and dual limit switches.
@@ -104,6 +110,9 @@ public class FlowerWedge {
         if (liftServo != null) {
             liftServo.setPower(0);
         }
+
+        pidController.setOutputBounds(-1.0, 1.0);
+        pidController.setTolerance(TOLERANCE);
     }
 
     public void setLocalizationMode(LocalizationMode mode) {
@@ -118,6 +127,7 @@ public class FlowerWedge {
         int boundedTarget = Range.clip(target, MIN_HEIGHT, MAX_HEIGHT);
         isManualMode = false;
         this.targetPosition = boundedTarget;
+        this.pidController.setTarget(boundedTarget);
     }
 
     public int getTargetPosition() {
@@ -142,7 +152,26 @@ public class FlowerWedge {
         this.targetPosition = Range.clip(currentPos, MIN_HEIGHT, MAX_HEIGHT);
         this.isManualMode = false;
         this.manualPower = 0.0;
+        this.pidController.setTarget(this.targetPosition);
     }
+
+    public PIDController getPidController() {
+        return pidController;
+    }
+
+    public void setPIDFCoefficients(double kP, double kI, double kD, double kF) {
+        pidController.setPIDF(kP, kI, kD, kF);
+    }
+
+    public void incrementP(double delta) { pidController.setP(pidController.getP() + delta); }
+    public void incrementI(double delta) { pidController.setI(pidController.getI() + delta); }
+    public void incrementD(double delta) { pidController.setD(pidController.getD() + delta); }
+    public void incrementF(double delta) { pidController.setF(pidController.getF() + delta); }
+
+    public double getkP() { return pidController.getP(); }
+    public double getkI() { return pidController.getI(); }
+    public double getkD() { return pidController.getD(); }
+    public double getkF() { return pidController.getF(); }
 
     public void setLimitBypass(boolean bypass) {
         this.isLimitBypassEnabled = bypass;
@@ -193,7 +222,7 @@ public class FlowerWedge {
             return isEncoderInverted ? -delta : delta;
         }
         if (isBottomLimitPressed()) {
-            estimatedPosition = MIN_HEIGHT;
+            estimatedPosition = BOTTOM_LIMIT_POSITION;
         } else if (isTopLimitPressed()) {
             estimatedPosition = MAX_HEIGHT;
         }
@@ -202,9 +231,11 @@ public class FlowerWedge {
 
     public void resetEncoders() {
         if (liftEncoder != null) {
-            encoderOffset = liftEncoder.getCurrentPosition();
+            int currentRaw = liftEncoder.getCurrentPosition();
+            encoderOffset = isEncoderInverted ? (currentRaw + BOTTOM_LIMIT_POSITION) : (currentRaw - BOTTOM_LIMIT_POSITION);
         }
-        estimatedPosition = MIN_HEIGHT;
+        estimatedPosition = BOTTOM_LIMIT_POSITION;
+        pidController.reset();
     }
 
     public void reset() {
@@ -214,37 +245,38 @@ public class FlowerWedge {
     public void update() {
         int currentPos = getLiftPosition();
 
-        if (isBottomLimitPressed()) {
-            if (getLiftPosition() != 0) {
-                resetEncoders();
-            }
-            estimatedPosition = MIN_HEIGHT;
+        boolean bottomPressed = isBottomLimitPressed();
+
+        // Edge detection: calibrate encoder to 500 ticks ONLY ONCE on the rising edge when bottom limit switch is first pressed
+        if (bottomPressed && !wasBottomLimitPressed) {
+            resetEncoders();
+            estimatedPosition = BOTTOM_LIMIT_POSITION;
+        } else if (bottomPressed) {
+            estimatedPosition = BOTTOM_LIMIT_POSITION;
         } else if (isTopLimitPressed()) {
             estimatedPosition = MAX_HEIGHT;
         }
+
+        wasBottomLimitPressed = bottomPressed;
 
         if (isManualMode) {
             applyPower(manualPower, currentPos);
             return;
         }
 
+        // --- AUTOMATIC PID POSITION CONTROL MODE ---
         double motorPower = 0.0;
-        int error = targetPosition - currentPos;
-
         if (localizationMode == LocalizationMode.LIMIT_SWITCHES && liftEncoder == null) {
+            int error = targetPosition - currentPos;
             if (targetPosition <= MIN_HEIGHT + TOLERANCE) {
                 motorPower = isBottomLimitPressed() ? 0.0 : -LIFT_SPEED;
             } else if (targetPosition >= MAX_HEIGHT - TOLERANCE) {
                 motorPower = isTopLimitPressed() ? 0.0 : LIFT_SPEED;
-            } else {
-                if (Math.abs(error) > TOLERANCE) {
-                    motorPower = (error > 0) ? LIFT_SPEED : -LIFT_SPEED;
-                }
-            }
-        } else {
-            if (Math.abs(error) > TOLERANCE) {
+            } else if (Math.abs(error) > TOLERANCE) {
                 motorPower = (error > 0) ? LIFT_SPEED : -LIFT_SPEED;
             }
+        } else {
+            motorPower = pidController.calculate(currentPos, targetPosition);
         }
 
         applyPower(motorPower, currentPos);
@@ -289,7 +321,7 @@ public class FlowerWedge {
         if (targetPosition >= MAX_HEIGHT - TOLERANCE && isTopLimitPressed()) {
             return true;
         }
-        return Math.abs(targetPosition - getLiftPosition()) <= TOLERANCE;
+        return pidController.atTarget();
     }
 
     public void addTelemetry(Telemetry telemetry) {
@@ -301,6 +333,9 @@ public class FlowerWedge {
         telemetry.addData("Lift Offset Ticks", encoderOffset);
         telemetry.addData("Lift Calculated Pos", getLiftPosition());
         telemetry.addData("Lift Target Pos", targetPosition);
+        telemetry.addData("Lift PIDF", "P: %.6f | I: %.5f | D: %.6f | F: %.5f",
+                pidController.getP(), pidController.getI(), pidController.getD(), pidController.getF());
+        telemetry.addData("Lift PID Error", "%.1f", pidController.getLastError());
         telemetry.addData("Lift Bottom Limit", isBottomLimitPressed());
         telemetry.addData("Lift Top Limit", isTopLimitPressed());
         telemetry.addData("Lift Servo Power", liftServo != null ? liftServo.getPower() : 0.0);
