@@ -29,7 +29,7 @@ public class FlyWheel {
 //    private static final double DEFAULT_KD = 0.00000;
     private static final double DEFAULT_KD = 0.00000;
 //    private static final double DEFAULT_KF = 0.0;
-    private static final double DEFAULT_KF = 0.5;
+    private static final double DEFAULT_KF = 0.0;
 
     // PIDF Coefficients
     private double kP, kI, kD, kF;

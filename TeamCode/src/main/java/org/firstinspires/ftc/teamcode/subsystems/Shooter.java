@@ -3,6 +3,7 @@ package org.firstinspires.ftc.teamcode.subsystems;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
+import com.qualcomm.robotcore.hardware.Servo;
 import com.qualcomm.robotcore.util.Range;
 
 import org.firstinspires.ftc.robotcore.external.Telemetry;
@@ -28,6 +29,8 @@ public class Shooter {
     public final FlyWheel flyWheel1;
     public final FlyWheel flyWheel2;
 
+    private final Servo hood1;
+
     // --- State ---
     private ControlMode controlMode = ControlMode.POWER;
     private double shooter1Power = 0.0;
@@ -35,6 +38,9 @@ public class Shooter {
     private double shooter1TargetRPM = 0.0;
     private double shooter2TargetRPM = 0.0;
     private double forwardRPM = 2200.0;
+    private double hoodPosition = 0.0;
+
+    private double expectedhoodPostion = 0.0;
 
     private static final double TICKS_PER_REVOLUTION = 28.0;
 
@@ -56,6 +62,8 @@ public class Shooter {
 
         this.flyWheel1 = new FlyWheel(motor1, FlyWheel.FlyWheelNum.ONE);
         this.flyWheel2 = new FlyWheel(motor2, FlyWheel.FlyWheelNum.TWO);
+
+        this.hood1 = robot.hoodServo;
     }
 
     /**
@@ -75,6 +83,7 @@ public class Shooter {
                 flyWheel2.update();
             }
         }
+        hoodPosition = hood1.getPosition();
     }
 
     /**
@@ -243,6 +252,35 @@ public class Shooter {
         return (motor2 != null) ? motor2.getCurrentPosition() : 0;
     }
 
+    public void setHoodPosition(double targetPosition) {
+        double position = Range.clip(targetPosition, 0.0, 1.0);
+        if (hood1 != null) {
+            hood1.setPosition(position);
+        }
+        hoodPosition = position;
+
+        expectedhoodPostion = position;
+    }
+
+    public void incrementHoodPosition(double delta) {
+        setHoodPosition(hoodPosition + delta);
+        expectedhoodPostion += delta;
+    }
+
+    public double getHoodPosition() {
+        if (hood1 != null) {
+            hoodPosition = hood1.getPosition();
+        }
+        return hoodPosition;
+    }
+
+    public double getExpectedhoodPostion() {
+        return expectedhoodPostion;
+    }
+
+
+
+
     public void addDebugTelemetry(Telemetry telemetry) {
         telemetry.addLine("\n=== SHOOTER SUBSYSTEM DIAGNOSTICS ===");
         telemetry.addData("Shooter Control Mode", controlMode);
@@ -279,5 +317,9 @@ public class Shooter {
             }
             telemetry.addData("Shooter 2 Current", "%.2f A (Vel: %.1f t/s)", getShooter2CurrentAmps(), getShooter2Velocity());
         }
+
+        telemetry.addLine("\n--- HOOD SERVO ---");
+        telemetry.addData("Hood Servo Status", hood1 != null ? "CONNECTED" : "NOT FOUND");
+        telemetry.addData("Hood Position", "%.3f", getHoodPosition());
     }
 }

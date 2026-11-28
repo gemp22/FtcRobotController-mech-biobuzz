@@ -53,6 +53,10 @@ public class RobotHardware {
     public static final String FLOWER_LIMIT_SWITCH_BACK_NAME = "lift_limit_switch_bottom";
     public static final String FLOWER_LIMIT_SWITCH_OUT_NAME = "lift_limit_switch_top";
     public static final String FLOWER_LIMIT_SWITCH_NAME = "lift_limit_switch";
+
+    public static final String TURRET_SERVO_NAME = "turret_servo";
+    public static final String TURRET_ENCODER_NAME = "turret_encoder";
+    public static final String HOOD_SERVO_NAME = "hood_servo";
     //    // Intake & Ball Transport
 //    public static final String INTAKE_ROLLER_NAME = "intake_roller";
 //    public static final String ROLLER_BED_MOTOR_NAME = "turret_encoder"; // we use the same port for the turret encoder and the roller bed motor
@@ -95,7 +99,7 @@ public class RobotHardware {
     // Drivetrain
     public DcMotor frontLeftDrive;
     public DcMotor backLeftDrive;
-    public DcMotor frontRightDrive;
+    public DcMotorEx frontRightDrive;
     public DcMotor backRightDrive;
     public GoBildaPinpointDriver odo;
 
@@ -112,6 +116,10 @@ public class RobotHardware {
     public TouchSensor liftLimitSwitchBottom;
     public TouchSensor liftLimitSwitchTop;
     public TouchSensor liftLimitSwitch;
+
+    public CRServo turretServo;
+    public DcMotorEx turretEncoder;
+    public Servo hoodServo;
 
     // Intake & Ball Transport
 //    public DcMotor intakeRoller;
@@ -172,7 +180,7 @@ public class RobotHardware {
         // Drivetrain
         frontLeftDrive = hardwareMap.get(DcMotor.class, FRONT_LEFT_DRIVE_NAME);
         backLeftDrive = hardwareMap.get(DcMotor.class, BACK_LEFT_DRIVE_NAME);
-        frontRightDrive = hardwareMap.get(DcMotor.class, FRONT_RIGHT_DRIVE_NAME);
+        frontRightDrive = hardwareMap.get(DcMotorEx.class, FRONT_RIGHT_DRIVE_NAME);
         backRightDrive = hardwareMap.get(DcMotor.class, BACK_RIGHT_DRIVE_NAME);
         odo = hardwareMap.get(GoBildaPinpointDriver.class, ODO_NAME);
         intakeMotor = hardwareMap.get(DcMotorEx.class, INTAKE_MOTOR_2_NAME); // intake_roller_2
@@ -189,7 +197,7 @@ public class RobotHardware {
        try { beamSensorFive = hardwareMap.get(DigitalChannel.class, "beam5"); } catch (Exception ignored) {}
        try { beamSensorSix = hardwareMap.get(DigitalChannel.class, "beam6"); } catch (Exception ignored) {}
 
-        try { liftServo = hardwareMap.get(CRServo.class, FLOWER_SERVO_NAME); } catch (Exception ignored) {}
+        liftServo = hardwareMap.get(CRServo.class, FLOWER_SERVO_NAME);
         try { liftEncoder = hardwareMap.get(DcMotorEx.class, FLOWER_ENCODER_NAME); } catch (Exception ignored) {}
         if (liftEncoder == null) {
             liftEncoder = intakeMotor; // Lift encoder is connected to the intake_roller_2 encoder port
@@ -201,6 +209,14 @@ public class RobotHardware {
             liftLimitSwitchBottom = liftLimitSwitch; // Only lift_limit_switch is used for the bottom limit
         }
         liftLimitSwitchTop = null; // No top limit switch is used
+
+        turretServo = hardwareMap.get(CRServo.class, TURRET_SERVO_NAME);
+        try { turretEncoder = hardwareMap.get(DcMotorEx.class, TURRET_ENCODER_NAME); } catch (Exception ignored) {}
+        if (turretEncoder == null) {
+            turretEncoder = frontRightDrive;
+        }
+
+        try { hoodServo = hardwareMap.get(Servo.class, HOOD_SERVO_NAME); } catch (Exception ignored) {}
 
 
         // Intake & Ball Transport
