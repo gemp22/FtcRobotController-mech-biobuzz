@@ -7,14 +7,19 @@ import com.qualcomm.robotcore.util.ElapsedTime;
 import com.qualcomm.robotcore.util.MovingStatistics;
 import com.qualcomm.robotcore.util.Range;
 
+import org.firstinspires.ftc.robotcore.external.hardware.camera.WebcamName;
 import org.firstinspires.ftc.teamcode.hardware.RobotHardware;
-import org.firstinspires.ftc.teamcode.subsystems.BeamBreak;
 import org.firstinspires.ftc.teamcode.subsystems.Drivetrain;
 import org.firstinspires.ftc.teamcode.subsystems.Intake;
 import org.firstinspires.ftc.teamcode.subsystems.Shooter;
 import org.firstinspires.ftc.teamcode.subsystems.Turret;
 import org.firstinspires.ftc.teamcode.util.FlowerWedge;
+import org.firstinspires.ftc.vision.VisionPortal;
+import org.firstinspires.ftc.vision.apriltag.AprilTagDetection;
+import org.firstinspires.ftc.vision.apriltag.AprilTagProcessor;
+import org.firstinspires.ftc.vision.apriltag.AprilTagSingleDetection;
 
+import java.util.List;
 import java.util.Locale;
 
 /**
@@ -34,10 +39,10 @@ public class Subsystem_Test extends OpMode {
     private static final double INTAKE_SPEED_INCREMENT = 0.05;
     private static final double SHOOTER_RPM_INCREMENT = 100.0;
 
-    private static final double P_INCREMENT = 0.001;
+    private static final double P_INCREMENT = 0.0001;
     private static final double I_INCREMENT = 0.0001;
     private static final double D_INCREMENT = 0.0001;
-    private static final double F_INCREMENT = 0.001;
+    private static final double F_INCREMENT = 0.01;
 
     private static final double WEDGE_P_INCREMENT = 0.00001;
     private static final double WEDGE_I_INCREMENT = 0.0001;
@@ -52,7 +57,7 @@ public class Subsystem_Test extends OpMode {
     private static final double TURRET_JOG_SCALE_INCREMENT = 0.05;
 
     // Turret PIDF increments (much smaller than the shooter's)
-    private static final double TURRET_P_INCREMENT = 0.0002;
+    private static final double TURRET_P_INCREMENT = 0.00005;
     private static final double TURRET_I_INCREMENT = 0.00002;
     private static final double TURRET_D_INCREMENT = 0.00002;
     private static final double TURRET_F_INCREMENT = 0.0005;
@@ -68,8 +73,8 @@ public class Subsystem_Test extends OpMode {
             "HOOD SERVO"
     };
 
-    // Subsystem Test Routines (0=A, 1=B, 2=C, 3=D, 4=E, 5=F, 6=G, 7=H)
-    private static final String[] VARIANT_LABELS = {"A", "B", "C", "D", "E", "F", "G", "H"};
+    // Subsystem Test Routines (0=A, 1=B, 2=C, 3=D, 4=E, 5=F, 6=G, 7=H, 8=I)
+    private static final String[] VARIANT_LABELS = {"A", "B", "C", "D", "E", "F", "G", "H", "I"};
     private static final String[] TEST_TITLES = {
             "Full Bot",
             "Intake",
@@ -78,7 +83,8 @@ public class Subsystem_Test extends OpMode {
             "Turret",
             "Servos",
             "Sensors",
-            "Hood"
+            "Hood",
+            "Vision Tracking"
     };
 
     private static final String[] INTAKE_MOTOR_NAMES = {
@@ -94,8 +100,12 @@ public class Subsystem_Test extends OpMode {
     private Drivetrain drivetrain;
     private Intake intake;
     private Shooter shooter;
-    private BeamBreak beamBreak;
     private Turret turret;
+
+    // Vision & AprilTag tracking state
+    private AprilTagProcessor aprilTagProcessor;
+    private VisionPortal visionPortal;
+    private boolean isLimelightTrackingMode = false;
 
     // =========================================================================
     // STATE VARIABLES
@@ -113,10 +123,12 @@ public class Subsystem_Test extends OpMode {
     private double motorDirectionMultiplier = 1.0;
 
     private double intakeTestSpeed = 0.0;
-    private double feederTestSpeed = 0.0;
+    private double feederTestSpeed = 0.2;
     private double shooter1TestSpeed = 0.0;
     private double shooter2TestSpeed = 0.0;
 
+    private double intakeTestRPM = 0.0;
+    private double feederTestRPM = 0.0;
     private double shooter1TestRPM = 0.0;
     private double shooter2TestRPM = 0.0;
 
@@ -146,9 +158,19 @@ public class Subsystem_Test extends OpMode {
 
         drivetrain = new Drivetrain(robot);
         intake = new Intake(robot);
-        shooter = new Shooter(robot);
-        beamBreak = new BeamBreak(robot);
+        shooter = new Shooter(robot, intake);
         turret = new Turret(robot);
+
+        try {
+            aprilTagProcessor = new AprilTagProcessor.Builder().build();
+            WebcamName webcamName = hardwareMap.get(WebcamName.class, "Webcam 1");
+            visionPortal = new VisionPortal.Builder()
+                    .setCamera(webcamName)
+                    .addProcessor(aprilTagProcessor)
+                    .build();
+        } catch (Exception e) {
+            System.err.println("VisionPortal / Webcam 1 init notice: " + e.getMessage());
+        }
 
         drivetrain.resetOdometry();
         selectedTestIndex = 0;
@@ -188,6 +210,8 @@ public class Subsystem_Test extends OpMode {
         if (selectedTestIndex == 7 && shooter != null) {
             hoodTestPosition = shooter.getHoodPosition();
         }
+
+
 
         telemetry.clearAll();
     }
@@ -230,6 +254,9 @@ public class Subsystem_Test extends OpMode {
                 break;
             case 7: // Variant H: Hood
                 runHoodTest();
+                break;
+            case 8: // Variant I: Vision Tracking
+                runVisionTrackingTest();
                 break;
         }
 
@@ -276,6 +303,8 @@ public class Subsystem_Test extends OpMode {
 
         intakeTestSpeed = 0.0;
         feederTestSpeed = 0.0;
+        intakeTestRPM = 0.0;
+        feederTestRPM = 0.0;
         shooter1TestSpeed = 0.0;
         shooter2TestSpeed = 0.0;
         shooter1TestRPM = 0.0;
@@ -292,7 +321,7 @@ public class Subsystem_Test extends OpMode {
     public void stop() {
         intake.closeDebug();
         if (shooter != null) shooter.setDebug(false);
-        if (beamBreak != null) beamBreak.close();
+        if (visionPortal != null) visionPortal.close();
 
         intake.stop();
         drivetrain.stop();
@@ -340,16 +369,19 @@ public class Subsystem_Test extends OpMode {
         } else {
             telemetry.addLine("  B / X / Y: Deploy Intake Servo Presets (LOW / UP / MID)");
         }
+        telemetry.addLine("  Right Trigger: Hold to SHOOT (overrides beam break feeder stop)");
         telemetry.addLine("  START: Toggle Drivetrain Active | BACK: Toggle Subsystem Debug");
 
         telemetry.addLine("\n=== GAMEPAD 2 (OPERATOR / TUNER CONTROLS) ===");
         telemetry.addLine("  L3 (Click) or BACK + D-Pad U/D: Cycle Test Routines");
         telemetry.addLine("  L/R Bumpers: Cycle Active Selection (" + MOTOR_NAMES[activeMotorIndex] + ")");
-        telemetry.addLine("  R-Stick Click / START: Toggle Shooter Mode (POWER <-> PID)");
+        telemetry.addLine("  R-Stick Click / START: Toggle Subsystem Mode (POWER <-> PID)");
 
         FlowerWedge wedge = (intake != null) ? intake.getWedgeController() : null;
         if (activeMotorIndex == 4 && wedge != null) {
             telemetry.addLine("  PID TUNING [LIFT]: DPAD U/D: P | DPAD R/L: I | B/A: D | Y/X: F");
+        } else if ((activeMotorIndex == 0 || activeMotorIndex == 1) && intake != null && intake.getIntakeControlMode() == Intake.ControlMode.PID) {
+            telemetry.addLine("  PID TUNING [INTAKE/FEEDER]: DPAD U/D: P | DPAD R/L: I | B/A: D | Y/X: F");
         } else if (shooter != null && shooter.getControlMode() == Shooter.ControlMode.PID) {
             telemetry.addLine("  PID TUNING [SHOOTER]: DPAD U/D: P | DPAD R/L: I | B/A: D | Y/X: F");
         }
@@ -366,17 +398,19 @@ public class Subsystem_Test extends OpMode {
     }
 
     private void displayTurretControlsTelemetry() {
-        telemetry.addLine("\n=== GAMEPAD 1 ===");
+        telemetry.addLine("\n=== GAMEPAD 1 (DRIVER CONTROLS) ===");
         telemetry.addLine("  Left Stick X: Jog Turret (x jog scale) | Release = hold position");
         telemetry.addLine("  L3 / R3: Jog scale -/+ " + TURRET_JOG_SCALE_INCREMENT);
-        telemetry.addLine("  D-Pad U/D: Fixed power +/- " + TURRET_POWER_INCREMENT + " | R: Zero | L: Reverse");
-        telemetry.addLine("  X / B: Target -/+ " + TURRET_FINE_STEP + " ticks | A / Y: Target -/+ " + TURRET_COARSE_STEP + " ticks");
-        telemetry.addLine("  BACK: Go to 0 | START: Flip servo direction");
+        telemetry.addLine("  D-Pad U/D: Coarse Step Target (+/- " + TURRET_COARSE_STEP + " ticks)");
+        telemetry.addLine("  D-Pad R/L: Fine Step Target (+/- " + TURRET_FINE_STEP + " ticks)");
+        telemetry.addLine("  X / B: Fine Step (-/+ " + TURRET_FINE_STEP + " ticks) | A / Y: Coarse Step (-/+ " + TURRET_COARSE_STEP + " ticks)");
+        telemetry.addLine("  BACK: Target 0 Ticks | START: Flip Servo Direction Inversion");
 
-        telemetry.addLine("\n=== GAMEPAD 2 ===");
-        telemetry.addLine("  PID: DPAD U/D: P | DPAD R/L: I | B/A: D | Y/X: F");
-        telemetry.addLine("  L/R Bumpers: Min power -/+ " + TURRET_MIN_POWER_INCREMENT);
-        telemetry.addLine("  BACK: Re-zero encoder | START: Flip encoder direction");
+        telemetry.addLine("\n=== GAMEPAD 2 (OPERATOR / TUNER CONTROLS) ===");
+        telemetry.addLine("  PRESETS: B: 0° (Center) | Y: -90° (Left) | A: +90° (Right) | X: 180° (Back)");
+        telemetry.addLine("  PID TUNING: DPAD U/D: P (+/-) | DPAD R/L: I (+/-) | B/A: D (+/-) | Y/X: F (+/-)");
+        telemetry.addLine("  L/R Bumpers: Min Deadband Power -/+ " + TURRET_MIN_POWER_INCREMENT);
+        telemetry.addLine("  BACK: Re-Zero Encoder Offset | START: Flip Encoder Inversion");
     }
 
     // =========================================================================
@@ -392,15 +426,21 @@ public class Subsystem_Test extends OpMode {
             activeMotorIndex = (activeMotorIndex + MOTOR_NAMES.length - 1) % MOTOR_NAMES.length;
         }
 
-        // Toggle Shooter Control Mode (Gamepad 2 Right-Stick Click or Gamepad 2 Start)
+        // Toggle Control Mode (Gamepad 2 Right-Stick Click or Gamepad 2 Start)
         if (gamepad2.right_stick_button || gamepad2.startWasPressed()) {
-            if (shooter != null) {
+            if ((activeMotorIndex == 0) && intake != null) {
+                intake.toggleIntakeControlMode();
+            } else if ((activeMotorIndex == 1) && intake != null) {
+                intake.toggleFeederControlMode();
+            } else if (shooter != null) {
                 shooter.toggleControlMode();
             }
         }
 
         // Toggle direction multiplier using Gamepad 1 A button (when not tuning PID)
-        if (gamepad1.aWasPressed() && (shooter == null || shooter.getControlMode() != Shooter.ControlMode.PID)) {
+        if (gamepad1.aWasPressed() &&
+                (intake == null || intake.getIntakeControlMode() != Intake.ControlMode.PID || (activeMotorIndex != 0 && activeMotorIndex != 1)) &&
+                (shooter == null || shooter.getControlMode() != Shooter.ControlMode.PID)) {
             motorDirectionMultiplier *= -1.0;
         }
 
@@ -413,14 +453,14 @@ public class Subsystem_Test extends OpMode {
         }
         if (gamepad1.dpadRightWasPressed()) {
             if (activeMotorIndex == 6 && shooter != null) {
-//                shooter.incrementHoodPosition(0.01);
+                shooter.incrementHoodPosition(0.001);
             } else {
                 setActiveMotorSpeed(0.0);
             }
         }
         if (gamepad1.dpadLeftWasPressed()) {
             if (activeMotorIndex == 6 && shooter != null) {
-//                shooter.incrementHoodPosition(-0.01);
+                shooter.incrementHoodPosition(-0.001);
             } else {
                 setActiveMotorSpeed(-1.0 * motorDirectionMultiplier);
             }
@@ -436,8 +476,18 @@ public class Subsystem_Test extends OpMode {
         shooter2TestSpeed = Range.clip(shooter2TestSpeed, -1.0, 1.0);
 
         // Apply control commands to all motors
-        intake.setIntakePower(intakeTestSpeed);
-        intake.setFeederPower(feederTestSpeed);
+        if (intake != null) {
+            if (intake.getIntakeControlMode() == Intake.ControlMode.PID) {
+                intake.setIntakeTargetRPM(intakeTestRPM);
+            } else {
+                intake.setIntakePower(intakeTestSpeed);
+            }
+            if (intake.getFeederControlMode() == Intake.ControlMode.PID) {
+                intake.setFeederTargetRPM(feederTestRPM);
+            } else {
+                intake.setFeederPower(feederTestSpeed);
+            }
+        }
 
         if (shooter != null) {
             if (shooter.getControlMode() == Shooter.ControlMode.PID) {
@@ -475,7 +525,28 @@ public class Subsystem_Test extends OpMode {
             if (gamepad2.aWasPressed()) turret.incrementD(-TURRET_D_INCREMENT);
             if (gamepad2.yWasPressed()) turret.incrementF(TURRET_F_INCREMENT);
             if (gamepad2.xWasPressed()) turret.incrementF(-TURRET_F_INCREMENT);
-        } else if (shooter != null && shooter.getControlMode() == Shooter.ControlMode.PID) {
+        } else if ((activeMotorIndex == 0 && intake != null && intake.getIntakeControlMode() == Intake.ControlMode.PID)) {
+            if (gamepad2.dpadUpWasPressed()) intake.incrementP(P_INCREMENT, activeMotorIndex);
+            if (gamepad2.dpadDownWasPressed()) intake.incrementP(-P_INCREMENT, activeMotorIndex);
+            if (gamepad2.dpadRightWasPressed()) intake.incrementI(I_INCREMENT, activeMotorIndex);
+            if (gamepad2.dpadLeftWasPressed()) intake.incrementI(-I_INCREMENT, activeMotorIndex);
+
+            if (gamepad2.bWasPressed()) intake.incrementD(D_INCREMENT, activeMotorIndex);
+            if (gamepad2.aWasPressed()) intake.incrementD(-D_INCREMENT, activeMotorIndex);
+            if (gamepad2.yWasPressed()) intake.incrementF(F_INCREMENT, activeMotorIndex);
+            if (gamepad2.xWasPressed()) intake.incrementF(-F_INCREMENT, activeMotorIndex);
+        } else if (activeMotorIndex == 1 && intake != null && intake.getFeederControlMode() == Intake.ControlMode.PID) {
+            if (gamepad2.dpadUpWasPressed()) intake.incrementP(P_INCREMENT, activeMotorIndex);
+            if (gamepad2.dpadDownWasPressed()) intake.incrementP(-P_INCREMENT, activeMotorIndex);
+            if (gamepad2.dpadRightWasPressed()) intake.incrementI(I_INCREMENT, activeMotorIndex);
+            if (gamepad2.dpadLeftWasPressed()) intake.incrementI(-I_INCREMENT, activeMotorIndex);
+
+            if (gamepad2.bWasPressed()) intake.incrementD(D_INCREMENT, activeMotorIndex);
+            if (gamepad2.aWasPressed()) intake.incrementD(-D_INCREMENT, activeMotorIndex);
+            if (gamepad2.yWasPressed()) intake.incrementF(F_INCREMENT, activeMotorIndex);
+            if (gamepad2.xWasPressed()) intake.incrementF(-F_INCREMENT, activeMotorIndex);
+        }
+        else if (shooter != null && shooter.getControlMode() == Shooter.ControlMode.PID) {
             if (gamepad2.dpadUpWasPressed()) shooter.incrementP(P_INCREMENT, activeMotorIndex);
             if (gamepad2.dpadDownWasPressed()) shooter.incrementP(-P_INCREMENT, activeMotorIndex);
             if (gamepad2.dpadRightWasPressed()) shooter.incrementI(I_INCREMENT, activeMotorIndex);
@@ -499,7 +570,16 @@ public class Subsystem_Test extends OpMode {
         } else if (activeMotorIndex == 6 && shooter != null) {
             double step = (delta > 0) ? 0.05 : -0.05;
             shooter.incrementHoodPosition(step);
-        } else if (shooter != null && shooter.getControlMode() == Shooter.ControlMode.PID && (activeMotorIndex == 2 || activeMotorIndex == 3)) {
+        } else if (intake != null && intake.getIntakeControlMode() == Intake.ControlMode.PID && (activeMotorIndex == 0)) {
+            double rpmDelta = (delta > 0) ? SHOOTER_RPM_INCREMENT : -SHOOTER_RPM_INCREMENT;
+            if (activeMotorIndex == 0) intakeTestRPM = Range.clip(intakeTestRPM + rpmDelta, -6000.0, 6000.0);
+            intake.setIntakeTargetRPM(intakeTestRPM);
+        } else if (intake != null && intake.getFeederControlMode() == Intake.ControlMode.PID && (activeMotorIndex == 1)) {
+            double rpmDelta = (delta > 0) ? SHOOTER_RPM_INCREMENT : -SHOOTER_RPM_INCREMENT;
+            if (activeMotorIndex == 1) feederTestRPM = Range.clip(feederTestRPM + rpmDelta, -6000.0, 6000.0);
+            intake.setFeederTargetRPM(feederTestRPM);
+        }
+        else if (shooter != null && shooter.getControlMode() == Shooter.ControlMode.PID && (activeMotorIndex == 2 || activeMotorIndex == 3)) {
             double rpmDelta = (delta > 0) ? SHOOTER_RPM_INCREMENT : -SHOOTER_RPM_INCREMENT;
             if (activeMotorIndex == 2) shooter1TestRPM = Range.clip(shooter1TestRPM + rpmDelta, -6000.0, 6000.0);
             if (activeMotorIndex == 3) shooter2TestRPM = Range.clip(shooter2TestRPM + rpmDelta, -6000.0, 6000.0);
@@ -529,6 +609,14 @@ public class Subsystem_Test extends OpMode {
             if (speed == 0.0) {
                 shooter.setHoodPosition(0.0);
             }
+        } else if (intake != null && intake.getIntakeControlMode() == Intake.ControlMode.PID && (activeMotorIndex == 0)) {
+            double rpm = speed * 6000.0;
+            if (activeMotorIndex == 0) intakeTestRPM = rpm;
+            intake.setIntakeTargetRPM(intakeTestRPM);
+        } else if (intake != null && intake.getFeederControlMode() == Intake.ControlMode.PID && (activeMotorIndex == 0 || activeMotorIndex == 1)) {
+            double rpm = speed * 6000.0;
+            if (activeMotorIndex == 1) feederTestRPM = rpm;
+            intake.setFeederTargetRPM(feederTestRPM);
         } else if (shooter != null && shooter.getControlMode() == Shooter.ControlMode.PID && (activeMotorIndex == 2 || activeMotorIndex == 3)) {
             double rpm = speed * 6000.0;
             if (activeMotorIndex == 2) shooter1TestRPM = rpm;
@@ -586,17 +674,19 @@ public class Subsystem_Test extends OpMode {
             isDrivetrainEnabled = !isDrivetrainEnabled;
         }
 
+        // Trigger Shooting mode (Right Trigger on Gamepad 1 or 2)
+        boolean isShooting = (gamepad1.right_trigger > 0.3);
+        if (shooter != null) {
+            shooter.shoot(isShooting);
+        }
+
         // Toggle Subsystem Debug Mode (Gamepad 1 Back or Gamepad 2 Back)
         if (gamepad1.backWasPressed() || gamepad2.backWasPressed()) {
             isIntakeDebugEnabled = !isIntakeDebugEnabled;
-//            intake.setDebug(isIntakeDebugEnabled);
-//            if (beamBreak != null) beamBreak.setDebug(isIntakeDebugEnabled);
+            intake.setDebug(isIntakeDebugEnabled);
             if (shooter != null) shooter.setDebug(isIntakeDebugEnabled);
         }
 
-        if (beamBreak != null) {
-//            beamBreak.update();
-        }
 
         // Process 5-Actuator Power & PID Controls
         handle4MotorPowerControl();
@@ -629,8 +719,8 @@ public class Subsystem_Test extends OpMode {
             if (gamepad2.yWasPressed()) shooter.setHoodPosition(1.00); // MAX
             if (gamepad2.xWasPressed()) shooter.setHoodPosition(0.44); // HOOD_MID
             if (gamepad2.aWasPressed()) shooter.setHoodPosition(0.38); // HOOD_FAR
-            if (gamepad2.dpadRightWasPressed()) shooter.incrementHoodPosition(0.001);
-            if (gamepad2.dpadLeftWasPressed()) shooter.incrementHoodPosition(-0.001);
+            if (gamepad2.dpadRightWasPressed()) shooter.incrementHoodPosition(0.01);
+            if (gamepad2.dpadLeftWasPressed()) shooter.incrementHoodPosition(-0.01);
 
             double hoodStick = -gamepad2.right_stick_y;
             if (Math.abs(hoodStick) > 0.05) {
@@ -661,26 +751,27 @@ public class Subsystem_Test extends OpMode {
                 shooter.addDebugTelemetry(telemetry);
             }
 
-            if (beamBreak != null) {
-                telemetry.addLine("\n--- BEAM BREAK SENSORS ---");
-                telemetry.addData("Ball Present", beamBreak.isBallPresent() ? "YES" : "NO");
-                telemetry.addData("Ball Type", beamBreak.getBallType());
-                telemetry.addData("Sensors", "R1:%s R2:%s M3:%s L5:%s L6:%s",
-                        beamBreak.isSensorOneClosed() ? "CLOSED" : "OPEN",
-                        beamBreak.isSensorTwoClosed() ? "CLOSED" : "OPEN",
-                        beamBreak.isSensorThreeClosed() ? "CLOSED" : "OPEN",
-                        beamBreak.isSensorFiveClosed() ? "CLOSED" : "OPEN",
-                        beamBreak.isSensorSixClosed() ? "CLOSED" : "OPEN");
-            }
 
             boolean plotActive = intake.isDebugEnabled() || (shooter != null && shooter.isDebugEnabled());
             telemetry.addData("UDP Debug Plotter", plotActive ? "ACTIVE (192.168.43.100:7778)" : "OFF");
         } else {
             telemetry.addLine("\n--- FULL BOT CONTROLS & STATUS ---");
             telemetry.addData("Active Selection", MOTOR_NAMES[activeMotorIndex]);
+            telemetry.addData("Shooting Override (R-Trigger)", isShooting ? "ACTIVE (FEEDING)" : "OFF (Auto-Stop on Beam Break)");
             telemetry.addData("Direction Multiplier", motorDirectionMultiplier > 0 ? "NORMAL (1.0)" : "REVERSED (-1.0)");
-            telemetry.addData("Intake Motor Power", "%.2f (RPM: %.0f)", intakeTestSpeed, intake.getIntakeRPM());
-            telemetry.addData("Feeder Motor Power", "%.2f (RPM: %.0f)", feederTestSpeed, intake.getFeederRPM());
+            telemetry.addData("Intake Control Mode", intake.getIntakeControlMode());
+            if (intake.getIntakeControlMode() == Intake.ControlMode.PID) {
+                telemetry.addData("Intake Target RPM", "%.0f (Actual: %.0f)", intakeTestRPM, intake.getIntakeRPM());
+                telemetry.addData("Intake PID Values", "P:%.5f, I:%.5f, D:%.5f, F:%.5f",
+                        intake.getIntakePID().getP(), intake.getIntakePID().getI(), intake.getIntakePID().getD(), intake.getIntakePID().getF());
+                telemetry.addData("Feeder Target RPM", "%.0f (Actual: %.0f)", feederTestRPM, intake.getFeederRPM());
+                telemetry.addData("Feeder PID Values", "P:%.5f, I:%.5f, D:%.5f, F:%.5f",
+                        intake.getFeederPID().getP(), intake.getFeederPID().getI(), intake.getFeederPID().getD(), intake.getFeederPID().getF());
+            } else {
+                telemetry.addData("Intake Motor Power", "%.2f (RPM: %.0f)", intakeTestSpeed, intake.getIntakeRPM());
+                telemetry.addData("Feeder Slow Speed (Intaking)", "%.2f (RPM: %.0f)", feederTestSpeed, intake.getFeederRPM());
+            }
+            telemetry.addData("Feeder Fast Speed (Shooting)", "%.2f", intake.getShootingFeederPower());
 
             if (shooter != null) {
                 telemetry.addData("Shooter Control Mode", shooter.getControlMode());
@@ -704,6 +795,15 @@ public class Subsystem_Test extends OpMode {
                 telemetry.addData("Expected Hood Servo Position", "%.5f", shooter.getExpectedhoodPostion());
             }
             telemetry.addData("Drivetrain Active", isDrivetrainEnabled);
+
+            telemetry.addLine("\n--- BEAM BREAK SENSORS ---");
+//            telemetry.addData("Beam 1 (Feeder 1)", intake.isBeam1Blocked() ? "BLOCKED" : "CLEAR");
+//            telemetry.addData("Beam 2 (Feeder 2)", intake.isBeam2Blocked() ? "BLOCKED" : "CLEAR");
+//            telemetry.addData("Beam 3", intake.isBeam3Blocked() ? "BLOCKED" : "CLEAR");
+//            telemetry.addData("Beam 4", intake.isBeam4Blocked() ? "BLOCKED" : "CLEAR");
+//            telemetry.addData("Beam 5", intake.isBeam5Blocked() ? "BLOCKED" : "CLEAR");
+//            telemetry.addData("Beam 6", intake.isBeam6Blocked() ? "BLOCKED" : "CLEAR");
+            telemetry.addData("Overall Beam Status", intake.beamBroken() ? "BLOCKED (FEEDER STOPPED)" : "CLEAR");
 
             telemetry.addLine("\n--- FLOWER WEDGE LIFT ---");
             if (wedge != null) {
@@ -745,43 +845,56 @@ public class Subsystem_Test extends OpMode {
         }
 
         // Cycle active intake motor selection (0 = INTAKE MOTOR, 1 = FEEDER MOTOR)
-        if (gamepad1.rightBumperWasPressed() || gamepad2.rightBumperWasPressed()) {
+        if (gamepad1.rightBumperWasPressed()) {
             activeMotorIndex = (activeMotorIndex == 0) ? 1 : 0;
         }
-        if (gamepad1.leftBumperWasPressed() || gamepad2.leftBumperWasPressed()) {
+        if (gamepad1.leftBumperWasPressed()) {
             activeMotorIndex = (activeMotorIndex == 0) ? 1 : 0;
         }
 
-        // Toggle direction multiplier using Gamepad 1 A button
-        if (gamepad1.aWasPressed()) {
+        // Toggle Control Mode (Gamepad 2 Right-Stick Click or Gamepad 2 Start)
+        if (gamepad2.right_stick_button || gamepad2.startWasPressed()) {
+            if (intake != null) {
+                intake.toggleIntakeControlMode();
+            }
+        }
+
+        // Toggle direction multiplier using Gamepad 1 A button (when not in PID mode)
+        if (gamepad1.aWasPressed() && (intake == null || intake.getIntakeControlMode() != Intake.ControlMode.PID)) {
             motorDirectionMultiplier *= -1.0;
         }
 
-        // Power adjustments for selected intake/feeder motor
+        // Adjustments for selected intake/feeder motor
         if (gamepad1.dpadUpWasPressed()) {
-            if (activeMotorIndex == 0) intakeTestSpeed += INTAKE_SPEED_INCREMENT;
-            else feederTestSpeed += INTAKE_SPEED_INCREMENT;
+            adjustActiveMotorSpeed(INTAKE_SPEED_INCREMENT);
         }
         if (gamepad1.dpadDownWasPressed()) {
-            if (activeMotorIndex == 0) intakeTestSpeed -= INTAKE_SPEED_INCREMENT;
-            else feederTestSpeed -= INTAKE_SPEED_INCREMENT;
+            adjustActiveMotorSpeed(-INTAKE_SPEED_INCREMENT);
         }
         if (gamepad1.dpadRightWasPressed()) {
-            if (activeMotorIndex == 0) intakeTestSpeed = 0.0;
-            else feederTestSpeed = 0.0;
+            setActiveMotorSpeed(0.0);
         }
         if (gamepad1.dpadLeftWasPressed()) {
-            if (activeMotorIndex == 0) intakeTestSpeed = -1.0 * motorDirectionMultiplier;
-            else feederTestSpeed = -1.0 * motorDirectionMultiplier;
+            setActiveMotorSpeed(-1.0 * motorDirectionMultiplier);
         }
+
+        // Live PID tuning on Controller 2
+        handlePidTuning();
 
         // Range clipping
         intakeTestSpeed = Range.clip(intakeTestSpeed, -1.0, 1.0);
         feederTestSpeed = Range.clip(feederTestSpeed, -1.0, 1.0);
 
-        // Apply power commands
-        intake.setIntakePower(intakeTestSpeed);
-        intake.setFeederPower(feederTestSpeed);
+        // Apply commands
+        if (intake != null) {
+            if (intake.getIntakeControlMode() == Intake.ControlMode.PID) {
+                intake.setIntakeTargetRPM(intakeTestRPM);
+                intake.setFeederTargetRPM(feederTestRPM);
+            } else {
+                intake.setIntakePower(intakeTestSpeed);
+                intake.setFeederPower(feederTestSpeed);
+            }
+        }
 
         // Intake Deployment Servo Presets
         if (gamepad1.b) intake.setIntakePosition(Intake.IntakePosition.LOW);
@@ -797,8 +910,18 @@ public class Subsystem_Test extends OpMode {
         // Telemetry Reporting
         telemetry.addLine(String.format(">>> ACTIVE INTAKE SELECTION: [ %s ] <<<", (activeMotorIndex == 1 ? "FEEDER MOTOR" : "INTAKE MOTOR")));
         telemetry.addLine("\n--- INTAKE MOTORS ONLY ---");
-        telemetry.addData("Intake Motor Power", "%.2f (RPM: %.0f)", intakeTestSpeed, intake.getIntakeRPM());
-        telemetry.addData("Feeder Motor Power", "%.2f (RPM: %.0f)", feederTestSpeed, intake.getFeederRPM());
+        telemetry.addData("Intake Control Mode", intake.getIntakeControlMode());
+        if (intake.getIntakeControlMode() == Intake.ControlMode.PID) {
+            telemetry.addData("Intake Target RPM", "%.0f (Actual: %.0f)", intakeTestRPM, intake.getIntakeRPM());
+            telemetry.addData("Intake PID Values", "P:%.5f, I:%.5f, D:%.5f, F:%.5f",
+                    intake.getIntakePID().getP(), intake.getIntakePID().getI(), intake.getIntakePID().getD(), intake.getIntakePID().getF());
+            telemetry.addData("Feeder Target RPM", "%.0f (Actual: %.0f)", feederTestRPM, intake.getFeederRPM());
+            telemetry.addData("Feeder PID Values", "P:%.5f, I:%.5f, D:%.5f, F:%.5f",
+                    intake.getFeederPID().getP(), intake.getFeederPID().getI(), intake.getFeederPID().getD(), intake.getFeederPID().getF());
+        } else {
+            telemetry.addData("Intake Motor Power", "%.2f (RPM: %.0f)", intakeTestSpeed, intake.getIntakeRPM());
+            telemetry.addData("Feeder Motor Power", "%.2f (RPM: %.0f)", feederTestSpeed, intake.getFeederRPM());
+        }
         telemetry.addData("Intake Servo Position", "%.3f", intake.getIntakePositionTicks());
         telemetry.addData("Intake Deploy Preset", intake.getIntakePosition());
         telemetry.addData("Direction Multiplier", motorDirectionMultiplier > 0 ? "NORMAL (1.0)" : "REVERSED (-1.0)");
@@ -830,10 +953,19 @@ public class Subsystem_Test extends OpMode {
             isDrivetrainEnabled = !isDrivetrainEnabled;
         }
 
+        // Trigger Shooting mode (Right Trigger on Gamepad 1 or 2)
+        boolean isShooting = (gamepad1.right_trigger > 0.3);
+        if (shooter != null) {
+            shooter.shoot(isShooting);
+        } else if (intake != null) {
+            intake.shoot(isShooting);
+        }
+
         handle4MotorPowerControl();
 
         telemetry.addLine(String.format(">>> ACTIVE SELECTION: [ %s ] <<<", MOTOR_NAMES[activeMotorIndex]));
         telemetry.addLine("\n--- 4-MOTOR INDEPENDENT POWER & PID CONTROLS ---");
+        telemetry.addData("Shooting Override (R-Trigger)", isShooting ? "ACTIVE (FEEDING)" : "OFF (Auto-Stop on Beam Break)");
 
         if (shooter != null) {
             telemetry.addData("Shooter Control Mode", shooter.getControlMode());
@@ -876,7 +1008,6 @@ public class Subsystem_Test extends OpMode {
             return;
         }
 
-        handleTurretPowerAdjust();
         handleTurretMotion();
         handleTurretPidTuning();
 
@@ -891,14 +1022,6 @@ public class Subsystem_Test extends OpMode {
         displayTurretControlsTelemetry();
     }
 
-    private void handleTurretPowerAdjust() {
-        if (gamepad1.dpadUpWasPressed()) turretTestPower += TURRET_POWER_INCREMENT;
-        if (gamepad1.dpadDownWasPressed()) turretTestPower -= TURRET_POWER_INCREMENT;
-        if (gamepad1.dpadRightWasPressed()) turretTestPower = 0.0;
-        if (gamepad1.dpadLeftWasPressed()) turretTestPower = -turretTestPower;
-        turretTestPower = Range.clip(turretTestPower, -1.0, 1.0);
-    }
-
     private void handleTurretMotion() {
         // Jog speed scale (stick clicks)
         if (gamepad1.leftStickButtonWasPressed()) {
@@ -908,8 +1031,34 @@ public class Subsystem_Test extends OpMode {
             turretJogScale = Range.clip(turretJogScale + TURRET_JOG_SCALE_INCREMENT, 0.05, 1.0);
         }
 
-        // Small incremental position steps: X/B = fine -/+, A/Y = coarse -/+
+        // Target Position Presets on Gamepad 2
+        if (gamepad2.bWasPressed()) {
+            turretTestPower = 0.0;
+            turret.setTargetPosition(0); // Center / Forward
+        }
+        if (gamepad2.yWasPressed()) {
+            turretTestPower = 0.0;
+            turret.setTargetPosition((int) (-90.0 * 83.43)); // Left ~90 deg (-7508 ticks)
+        }
+        if (gamepad2.aWasPressed()) {
+            turretTestPower = 0.0;
+            turret.setTargetPosition((int) (90.0 * 83.43));  // Right ~90 deg (+7508 ticks)
+        }
+        if (gamepad2.xWasPressed()) {
+            turretTestPower = 0.0;
+            turret.setTargetPosition((int) (180.0 * 83.43)); // Back ~180 deg (+15017 ticks)
+        }
+
+        // Position Increments on Gamepad 1 (D-Pad & Buttons)
+        // D-Pad U/D: Coarse step (+/- TURRET_COARSE_STEP)
+        // D-Pad R/L: Fine step (+/- TURRET_FINE_STEP)
+        // Buttons: X/B = fine (-/+), A/Y = coarse (-/+)
         int step = 0;
+        if (gamepad1.dpadUpWasPressed()) step += TURRET_COARSE_STEP;
+        if (gamepad1.dpadDownWasPressed()) step -= TURRET_COARSE_STEP;
+        if (gamepad1.dpadRightWasPressed()) step += TURRET_FINE_STEP;
+        if (gamepad1.dpadLeftWasPressed()) step -= TURRET_FINE_STEP;
+
         if (gamepad1.xWasPressed()) step -= TURRET_FINE_STEP;
         if (gamepad1.bWasPressed()) step += TURRET_FINE_STEP;
         if (gamepad1.aWasPressed()) step -= TURRET_COARSE_STEP;
@@ -932,8 +1081,8 @@ public class Subsystem_Test extends OpMode {
         }
 
         // Min power (deadband compensation) on Gamepad 2 bumpers
-        if (gamepad2.rightBumperWasPressed()) turret.incrementMinPower(TURRET_MIN_POWER_INCREMENT);
-        if (gamepad2.leftBumperWasPressed()) turret.incrementMinPower(-TURRET_MIN_POWER_INCREMENT);
+//        if (gamepad2.rightBumperWasPressed()) turret.incrementMinPower(TURRET_MIN_POWER_INCREMENT);
+//        if (gamepad2.leftBumperWasPressed()) turret.incrementMinPower(-TURRET_MIN_POWER_INCREMENT);
 
         // Flip servo / encoder direction (Gamepad 1 START / Gamepad 2 START)
         if (gamepad1.startWasPressed()) turret.setServoInverted(!turret.isServoInverted());
@@ -955,11 +1104,10 @@ public class Subsystem_Test extends OpMode {
         if (gamepad2.dpadDownWasPressed()) turret.incrementP(-TURRET_P_INCREMENT);
         if (gamepad2.dpadRightWasPressed()) turret.incrementI(TURRET_I_INCREMENT);
         if (gamepad2.dpadLeftWasPressed()) turret.incrementI(-TURRET_I_INCREMENT);
-
-        if (gamepad2.bWasPressed()) turret.incrementD(TURRET_D_INCREMENT);
-        if (gamepad2.aWasPressed()) turret.incrementD(-TURRET_D_INCREMENT);
-        if (gamepad2.yWasPressed()) turret.incrementF(TURRET_F_INCREMENT);
-        if (gamepad2.xWasPressed()) turret.incrementF(-TURRET_F_INCREMENT);
+        if (gamepad2.rightBumperWasPressed()) turret.incrementD(TURRET_D_INCREMENT);
+        if (gamepad2.rightTriggerWasPressed()) turret.incrementD(-TURRET_D_INCREMENT);
+        if (gamepad2.leftBumperWasPressed()) turret.incrementF(TURRET_F_INCREMENT);
+        if (gamepad2.leftTriggerWasPressed()) turret.incrementF(-TURRET_F_INCREMENT);
     }
 
 
@@ -1028,20 +1176,15 @@ public class Subsystem_Test extends OpMode {
     private void runSensorTest() {
         telemetry.addLine("--- LIVE SENSORS ---");
 
-        if (beamBreak != null) {
-            beamBreak.update();
-            telemetry.addLine("\n[BEAM BREAK]");
-            telemetry.addData("Ball Present", beamBreak.isBallPresent() ? "YES" : "NO");
-            telemetry.addData("Ball Type", beamBreak.getBallType());
-            telemetry.addData("Sensors", "R1:%s R2:%s M3:%s L5:%s L6:%s",
-                    beamBreak.isSensorOneClosed() ? "CLOSED" : "OPEN",
-                    beamBreak.isSensorTwoClosed() ? "CLOSED" : "OPEN",
-                    beamBreak.isSensorThreeClosed() ? "CLOSED" : "OPEN",
-                    beamBreak.isSensorFiveClosed() ? "CLOSED" : "OPEN",
-                    beamBreak.isSensorSixClosed() ? "CLOSED" : "OPEN");
-        } else {
-            telemetry.addLine("Beam break: NOT FOUND");
-        }
+        telemetry.addLine("\n[BEAM BREAK SENSORS]");
+//        telemetry.addData("Beam 1 (Feeder 1)", intake.isBeam1Blocked() ? "BLOCKED" : "CLEAR");
+//        telemetry.addData("Beam 2 (Feeder 2)", intake.isBeam2Blocked() ? "BLOCKED" : "CLEAR");
+//        telemetry.addData("Beam 3", intake.isBeam3Blocked() ? "BLOCKED" : "CLEAR");
+//        telemetry.addData("Beam 4", intake.isBeam4Blocked() ? "BLOCKED" : "CLEAR");
+//        telemetry.addData("Beam 5", intake.isBeam5Blocked() ? "BLOCKED" : "CLEAR");
+//        telemetry.addData("Beam 6", intake.isBeam6Blocked() ? "BLOCKED" : "CLEAR");
+        telemetry.addData("Overall Beam Status", intake.beamBroken() ? "BLOCKED (FEEDER STOPPED)" : "CLEAR");
+
 
         FlowerWedge wedge = intake.getWedgeController();
         if (wedge != null) {
@@ -1168,5 +1311,104 @@ public class Subsystem_Test extends OpMode {
         telemetry.addLine("  A / X / B / Y Presets: FAR (0.38) / MID (0.44) / CLOSE (0.50) / MAX (1.00)");
         telemetry.addLine("  Right Stick Y: Analog Hood Position Direct Control");
         telemetry.addLine("  D-Pad U/D: Step Hood Pos +/- 0.01 | BACK: Zero (0.00)");
+    }
+
+    // -------------------------------------------------------------------------
+    // VISION / APRILTAG TRACKING TEST
+    // -------------------------------------------------------------------------
+
+    private void runVisionTrackingTest() {
+        if (turret == null) {
+            telemetry.addLine("TURRET SUBSYSTEM NOT INITIALIZED");
+            return;
+        }
+
+        // Drive robot using Gamepad 1 left stick & right stick if drivetrain enabled
+        if (isDrivetrainEnabled) {
+            drivetrain.drive(-gamepad1.left_stick_y, gamepad1.left_stick_x * 1.1, -gamepad1.right_stick_x);
+        }
+
+        if (gamepad1.startWasPressed()) {
+            isDrivetrainEnabled = !isDrivetrainEnabled;
+        }
+
+        // Select Cluster Target (BLUE_NEAR / BLUE_FAR / RED_NEAR / RED_FAR)
+        if (gamepad1.bWasPressed() || gamepad2.bWasPressed()) turret.setSelectedCluster(Turret.AprilTags.BLUE_NEAR);
+        if (gamepad1.yWasPressed() || gamepad2.yWasPressed()) turret.setSelectedCluster(Turret.AprilTags.BLUE_FAR);
+        if (gamepad1.aWasPressed() || gamepad2.aWasPressed()) turret.setSelectedCluster(Turret.AprilTags.RED_NEAR);
+        if (gamepad1.xWasPressed() || gamepad2.xWasPressed()) turret.setSelectedCluster(Turret.AprilTags.RED_FAR);
+
+        // Cycle clusters with Gamepad 2 Right Bumper
+        if (gamepad2.rightBumperWasPressed()) {
+//            turret.cycleSelectedCluster();
+        }
+
+        // Toggle Tracking Source (AprilTagProcessor vs Limelight)
+        if (gamepad2.leftBumperWasPressed()) {
+            isLimelightTrackingMode = !isLimelightTrackingMode;
+            if (isLimelightTrackingMode) {
+                turret.startLimelightTracking();
+            } else {
+                turret.setControlMode(Turret.ControlMode.POSITION);
+            }
+        }
+
+        // Live Limelight PD & Deadband Tuning on Gamepad 2
+        if (isLimelightTrackingMode) {
+            if (gamepad2.dpadUpWasPressed()) turret.incrementLimelightKP(0.002);
+            if (gamepad2.dpadDownWasPressed()) turret.incrementLimelightKP(-0.002);
+            if (gamepad2.dpadRightWasPressed()) turret.incrementLimelightKD(0.001);
+            if (gamepad2.dpadLeftWasPressed()) turret.incrementLimelightKD(-0.001);
+        }
+
+        // Execute cluster tracking logic
+        if (isLimelightTrackingMode) {
+            // Limelight pipeline 0 tracks target tx automatically in update()
+        } else if (aprilTagProcessor != null) {
+            turret.trackSelectedCluster(aprilTagProcessor);
+        }
+
+        // Diagnostics & Telemetry
+        telemetry.addLine("--- VISION / APRILTAG TURRET TRACKING ---");
+        telemetry.addData("Vision Tracking Source", isLimelightTrackingMode ? "LIMELIGHT 3A" : "APRILTAG PROCESSOR (WEBCAM 1)");
+        telemetry.addData("Target Cluster", turret.getSelectedCluster());
+
+        int detectionsCount = (aprilTagProcessor != null && aprilTagProcessor.getDetections() != null)
+                ? aprilTagProcessor.getDetections().size() : 0;
+        telemetry.addData("AprilTag Detections Count", detectionsCount);
+        telemetry.addData("Limelight Target Found", turret.hasTarget() ? "YES" : "NO / SEARCHING");
+        telemetry.addData("Drivetrain Active", isDrivetrainEnabled);
+
+        if (!isLimelightTrackingMode && aprilTagProcessor != null) {
+            List<AprilTagDetection> detections = aprilTagProcessor.getDetections();
+            if (detections != null && detections.size() > 0) {
+                telemetry.addLine("\n--- DETECTED APRILTAGS (WEBCAM 1) ---");
+                for (AprilTagDetection det : detections) {
+                    if (det != null && det.ftcPose != null) {
+                        int tagId = (det instanceof AprilTagSingleDetection) ? ((AprilTagSingleDetection) det).id : -1;
+                        telemetry.addLine(String.format(Locale.US,
+                                "Tag ID #%d | Bearing: %.2f deg | Range: %.1f in | Yaw: %.1f deg",
+                                tagId, det.ftcPose.bearing, det.ftcPose.range, det.ftcPose.yaw));
+                    }
+                }
+            }
+        }
+
+        turret.addTelemetry(telemetry);
+
+        displayVisionTrackingControlsTelemetry();
+    }
+
+    private void displayVisionTrackingControlsTelemetry() {
+        telemetry.addLine("\n=== GAMEPAD 1 CONTROLS ===");
+        telemetry.addLine("  Left Stick: Drive / Strafe | Right Stick: Turn");
+        telemetry.addLine("  B: BLUE_NEAR | Y: BLUE_FAR | A: RED_NEAR | X: RED_FAR");
+        telemetry.addLine("  START: Toggle Drivetrain Active");
+
+        telemetry.addLine("\n=== GAMEPAD 2 CONTROLS ===");
+        telemetry.addLine("  Right Bumper: Cycle Active Cluster (" + turret.getSelectedCluster() + ")");
+        telemetry.addLine("  Left Bumper: Toggle Source (Webcam AprilTag <-> Limelight 3A)");
+        telemetry.addLine("  B: BLUE_NEAR | Y: BLUE_FAR | A: RED_NEAR | X: RED_FAR");
+        telemetry.addLine("  L3 (Click) or BACK + D-Pad U/D: Cycle Test Routines");
     }
 }

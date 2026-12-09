@@ -51,9 +51,6 @@ public class Shooter_PID_Tuner extends OpMode {
     private static final double F_INCREMENT = 0.001;
     private static final double SHOOTER_RPM_INCREMENT = 200.0;
 
-    private Intake.FeederPosition FeederPosition = Intake.FeederPosition.DOWN;
-    private Intake.FeederPosition PreviousFeederPosition = Intake.FeederPosition.DOWN;
-
     private double INTAKE_SPEED_INCREMENT = 0.05;
 
     private double current_intake_speed = 0.0;
@@ -150,7 +147,7 @@ public class Shooter_PID_Tuner extends OpMode {
             shooter.flyWheel2.incrementRPM(-SHOOTER_RPM_INCREMENT);
         }
 
-                // Subsystem Heartbeats
+        // Subsystem Heartbeats
         drivetrain.update();
         shooter.update();
 

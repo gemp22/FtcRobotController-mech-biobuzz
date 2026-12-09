@@ -36,8 +36,8 @@ public class BeamBreak {
     private int plotClientPort = 7778;
 
     public BeamBreak(RobotHardware robot) {
-        this.beamSensorOne = robot.beamSensorOne;
-        this.beamSensorTwo = robot.beamSensorTwo;
+        this.beamSensorOne = robot.feederBeamOne;
+        this.beamSensorTwo = robot.feederBeamTwo;
         this.beamSensorThree = robot.beamSensorFour;
         this.beamSensorFive = robot.beamSensorFive;
         this.beamSensorSix = robot.beamSensorSix;

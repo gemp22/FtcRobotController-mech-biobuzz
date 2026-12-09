@@ -3,6 +3,7 @@ package org.firstinspires.ftc.teamcode.subsystems;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
+import com.qualcomm.robotcore.hardware.Gamepad;
 import com.qualcomm.robotcore.hardware.Servo;
 import com.qualcomm.robotcore.util.Range;
 
@@ -12,17 +13,36 @@ import org.firstinspires.ftc.teamcode.hardware.RobotHardware;
 import org.firstinspires.ftc.teamcode.util.FlyWheel;
 
 /**
- * The Shooter subsystem manages the dual shooter motors.
- * Controlled directly via open-loop power (not PID).
+ - The Shooter subsystem manages the dual shooter motors and hood positioning.
+ - Uses closed-loop flywheel PID control as the primary mode, with direct power helpers moved to testing.
  */
 public class Shooter {
 
+    // --- ENUMS & CONSTANTS ---
+
+    /**
+     - Enumeration representing the control mode for the shooter motors.
+     */
     public enum ControlMode {
         POWER,
         PID
     }
 
-    // --- Hardware ---
+    /**
+     - Enumeration representing the active state of the shooter subsystem.
+     */
+    public enum ShooterState {
+        ON,
+        OFF
+    }
+
+    // Mechanical constants
+    private static final double TICKS_PER_REVOLUTION = 28.0; // Shooter motors
+    private static final double MAX_TARGET_RPM = 6000.0;
+
+
+    // --- HARDWARE & SUBCONTROLLERS ---
+
     private final DcMotorEx motor1;
     private final DcMotorEx motor2;
 
@@ -31,22 +51,46 @@ public class Shooter {
 
     private final Servo hood1;
 
-    // --- State ---
-    private ControlMode controlMode = ControlMode.POWER;
+    private Intake feeder;
+
+
+    // --- STATE VARIABLES ---
+
+    // Subsystem states
+    private ControlMode controlMode = ControlMode.PID;
+    private ShooterState currentShooterState = ShooterState.ON;
+
+    // Motor & PID targets
     private double shooter1Power = 0.0;
     private double shooter2Power = 0.0;
     private double shooter1TargetRPM = 0.0;
     private double shooter2TargetRPM = 0.0;
     private double forwardRPM = 2200.0;
-    private double hoodPosition = 0.0;
 
+    // Hood servo state
+    private double hoodPosition = -0.2;
     private double expectedhoodPostion = 0.0;
 
-    private static final double TICKS_PER_REVOLUTION = 28.0;
 
+    // --- CONSTRUCTOR ---
+
+    /**
+     * Constructs the Shooter subsystem with a default Intake instance.
+     * @param robot The initialized RobotHardware instance.
+     */
     public Shooter(RobotHardware robot) {
+        this(robot, new Intake(robot));
+    }
+
+    /**
+     * Constructs the Shooter subsystem with a shared Intake instance.
+     * @param robot The initialized RobotHardware instance.
+     * @param intake The shared Intake subsystem instance.
+     */
+    public Shooter(RobotHardware robot, Intake intake) {
         this.motor1 = robot.shooterMotor1;
         this.motor2 = robot.shooterMotor2;
+        this.feeder = intake;
 
         if (this.motor1 != null) {
             this.motor1.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
@@ -66,28 +110,37 @@ public class Shooter {
         this.hood1 = robot.hoodServo;
     }
 
+
+    // --- SUBSYSTEM LIFECYCLE & UPDATE METHODS ---
+
     /**
-     * Periodic update method. Applies configured power levels in POWER mode or executes PID in PID mode.
+     - Periodic update method. Executes PID in PID mode or applies configured power levels in POWER mode.
      */
     public void update() {
-        if (controlMode == ControlMode.POWER) {
-            if (motor1 != null) motor1.setPower(shooter1Power);
-            if (motor2 != null) motor2.setPower(shooter2Power);
+        if (currentShooterState == ShooterState.ON) {
+            if (controlMode == ControlMode.PID) {
+                if (flyWheel1 != null) {
+                    flyWheel1.setRPM(shooter1TargetRPM);
+                    flyWheel1.update();
+                }
+                if (flyWheel2 != null) {
+                    flyWheel2.setRPM(shooter2TargetRPM);
+                    flyWheel2.update();
+                }
+            } else {
+                if (motor1 != null) motor1.setPower(shooter1Power);
+                if (motor2 != null) motor2.setPower(shooter2Power);
+            }
         } else {
-            if (flyWheel1 != null) {
-                flyWheel1.setRPM(shooter1TargetRPM);
-                flyWheel1.update();
-            }
-            if (flyWheel2 != null) {
-                flyWheel2.setRPM(shooter2TargetRPM);
-                flyWheel2.update();
-            }
+            stop();
         }
-        hoodPosition = hood1.getPosition();
+        if (hood1 != null) {
+            hoodPosition = hood1.getPosition();
+        }
     }
 
     /**
-     * Stops all shooter motors and resets power and RPM setpoints to zero.
+     - Stops all shooter motors and resets power and RPM setpoints to zero.
      */
     public void stop() {
         shooter1Power = 0.0;
@@ -98,6 +151,30 @@ public class Shooter {
         if (motor2 != null) motor2.setPower(0.0);
         if (flyWheel1 != null) flyWheel1.stop();
         if (flyWheel2 != null) flyWheel2.stop();
+    }
+
+
+    // --- STATE & GET STATE METHODS ---
+
+    // Set state methods
+    public void setShooterState(ShooterState state) {
+        this.currentShooterState = state;
+    }
+
+    public void setFeeder(Intake feeder) {
+        this.feeder = feeder;
+    }
+
+    // Shooter & control mode state
+    public void shoot(boolean shoot) {
+        if (feeder != null) {
+            feeder.shoot(shoot);
+        }
+    }
+
+
+    public ShooterState getShooterState() {
+        return currentShooterState;
     }
 
     public void setControlMode(ControlMode mode) {
@@ -113,16 +190,17 @@ public class Shooter {
     }
 
     public void toggleControlMode() {
-        setControlMode(controlMode == ControlMode.POWER ? ControlMode.PID : ControlMode.POWER);
+        setControlMode(controlMode == ControlMode.PID ? ControlMode.POWER : ControlMode.PID);
     }
 
+    // RPM target state
     public void setShooter1TargetRPM(double rpm) {
-        this.shooter1TargetRPM = Range.clip(rpm, -6000.0, 6000.0);
+        this.shooter1TargetRPM = Range.clip(rpm, -MAX_TARGET_RPM, MAX_TARGET_RPM);
         if (flyWheel1 != null) flyWheel1.setRPM(this.shooter1TargetRPM);
     }
 
     public void setShooter2TargetRPM(double rpm) {
-        this.shooter2TargetRPM = Range.clip(rpm, -6000.0, 6000.0);
+        this.shooter2TargetRPM = Range.clip(rpm, -MAX_TARGET_RPM, MAX_TARGET_RPM);
         if (flyWheel2 != null) flyWheel2.setRPM(this.shooter2TargetRPM);
     }
 
@@ -139,26 +217,44 @@ public class Shooter {
         return shooter2TargetRPM;
     }
 
-    public void incrementP(double delta, int activeMotorIndex) {
-        if (activeMotorIndex == 2 || activeMotorIndex < 0) if (flyWheel1 != null) flyWheel1.incrementP(delta);
-        if (activeMotorIndex == 3 || activeMotorIndex < 0) if (flyWheel2 != null) flyWheel2.incrementP(delta);
+    public void setForwardRPM(double rpm) {
+        this.forwardRPM = rpm;
     }
 
-    public void incrementI(double delta, int activeMotorIndex) {
-        if (activeMotorIndex == 2 || activeMotorIndex < 0) if (flyWheel1 != null) flyWheel1.incrementI(delta);
-        if (activeMotorIndex == 3 || activeMotorIndex < 0) if (flyWheel2 != null) flyWheel2.incrementI(delta);
+    public double getForwardRPM() {
+        return forwardRPM;
     }
 
-    public void incrementD(double delta, int activeMotorIndex) {
-        if (activeMotorIndex == 2 || activeMotorIndex < 0) if (flyWheel1 != null) flyWheel1.incrementD(delta);
-        if (activeMotorIndex == 3 || activeMotorIndex < 0) if (flyWheel2 != null) flyWheel2.incrementD(delta);
+    // Hood state
+    public void setHoodPosition(double targetPosition) {
+        double position = Range.clip(targetPosition, 0.0, 1.0);
+        if (hood1 != null) {
+            hood1.setPosition(position);
+        }
+        hoodPosition = position;
+        expectedhoodPostion = position;
     }
 
-    public void incrementF(double delta, int activeMotorIndex) {
-        if (activeMotorIndex == 2 || activeMotorIndex < 0) if (flyWheel1 != null) flyWheel1.incrementF(delta);
-        if (activeMotorIndex == 3 || activeMotorIndex < 0) if (flyWheel2 != null) flyWheel2.incrementF(delta);
+    public void incrementHoodPosition(double delta) {
+        setHoodPosition(hoodPosition + delta);
+        expectedhoodPostion += delta;
     }
 
+    public double getHoodPosition() {
+        if (hood1 != null) {
+            hoodPosition = hood1.getPosition();
+        }
+        return hoodPosition;
+    }
+
+    public double getExpectedhoodPostion() {
+        return expectedhoodPostion;
+    }
+
+
+    // --- TESTING, DIAGNOSTICS & TELEMETRY METHODS ---
+
+    // Direct power testing
     public void setShooter1Power(double power) {
         this.shooter1Power = Range.clip(power, -1.0, 1.0);
     }
@@ -193,16 +289,7 @@ public class Shooter {
         return shooter2Power;
     }
 
-    public double getShooter1RPM() {
-        if (motor1 == null) return 0.0;
-        return (motor1.getVelocity() * 60.0) / TICKS_PER_REVOLUTION;
-    }
-
-    public double getShooter2RPM() {
-        if (motor2 == null) return 0.0;
-        return (motor2.getVelocity() * 60.0) / TICKS_PER_REVOLUTION;
-    }
-
+    // Motor & PID tuning getters
     public DcMotorEx getMotor1() {
         return motor1;
     }
@@ -211,21 +298,34 @@ public class Shooter {
         return motor2;
     }
 
-    public void setForwardRPM(double rpm) {
-        this.forwardRPM = rpm;
+    public void incrementP(double delta, int activeMotorIndex) {
+        if (activeMotorIndex == 2 || activeMotorIndex < 0) if (flyWheel1 != null) flyWheel1.incrementP(delta);
+        if (activeMotorIndex == 3 || activeMotorIndex < 0) if (flyWheel2 != null) flyWheel2.incrementP(delta);
     }
 
-    public double getForwardRPM() {
-        return forwardRPM;
+    public void incrementI(double delta, int activeMotorIndex) {
+        if (activeMotorIndex == 2 || activeMotorIndex < 0) if (flyWheel1 != null) flyWheel1.incrementI(delta);
+        if (activeMotorIndex == 3 || activeMotorIndex < 0) if (flyWheel2 != null) flyWheel2.incrementI(delta);
     }
 
-    public void setDebug(boolean enable) {
-        if (flyWheel1 != null) flyWheel1.setDebug(enable);
-        if (flyWheel2 != null) flyWheel2.setDebug(enable);
+    public void incrementD(double delta, int activeMotorIndex) {
+        if (activeMotorIndex == 2 || activeMotorIndex < 0) if (flyWheel1 != null) flyWheel1.incrementD(delta);
+        if (activeMotorIndex == 3 || activeMotorIndex < 0) if (flyWheel2 != null) flyWheel2.incrementD(delta);
     }
 
-    public boolean isDebugEnabled() {
-        return (flyWheel1 != null && flyWheel1.isDebugEnabled()) || (flyWheel2 != null && flyWheel2.isDebugEnabled());
+    public void incrementF(double delta, int activeMotorIndex) {
+        if (activeMotorIndex == 2 || activeMotorIndex < 0) if (flyWheel1 != null) flyWheel1.incrementF(delta);
+        if (activeMotorIndex == 3 || activeMotorIndex < 0) if (flyWheel2 != null) flyWheel2.incrementF(delta);
+    }
+
+    public double getShooter1RPM() {
+        if (motor1 == null) return 0.0;
+        return (motor1.getVelocity() * 60.0) / TICKS_PER_REVOLUTION;
+    }
+
+    public double getShooter2RPM() {
+        if (motor2 == null) return 0.0;
+        return (motor2.getVelocity() * 60.0) / TICKS_PER_REVOLUTION;
     }
 
     public double getShooter1CurrentAmps() {
@@ -252,34 +352,17 @@ public class Shooter {
         return (motor2 != null) ? motor2.getCurrentPosition() : 0;
     }
 
-    public void setHoodPosition(double targetPosition) {
-        double position = Range.clip(targetPosition, 0.0, 1.0);
-        if (hood1 != null) {
-            hood1.setPosition(position);
-        }
-        hoodPosition = position;
+    // Debug toggles & telemetry
+    public void setDebug(boolean enable) {
+        if (flyWheel1 != null) flyWheel1.setDebug(enable);
+        if (flyWheel2 != null) flyWheel2.setDebug(enable);
 
-        expectedhoodPostion = position;
+
     }
 
-    public void incrementHoodPosition(double delta) {
-        setHoodPosition(hoodPosition + delta);
-        expectedhoodPostion += delta;
+    public boolean isDebugEnabled() {
+        return (flyWheel1 != null && flyWheel1.isDebugEnabled()) || (flyWheel2 != null && flyWheel2.isDebugEnabled());
     }
-
-    public double getHoodPosition() {
-        if (hood1 != null) {
-            hoodPosition = hood1.getPosition();
-        }
-        return hoodPosition;
-    }
-
-    public double getExpectedhoodPostion() {
-        return expectedhoodPostion;
-    }
-
-
-
 
     public void addDebugTelemetry(Telemetry telemetry) {
         telemetry.addLine("\n=== SHOOTER SUBSYSTEM DIAGNOSTICS ===");

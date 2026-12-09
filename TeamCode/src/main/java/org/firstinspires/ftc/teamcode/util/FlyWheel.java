@@ -22,14 +22,14 @@ public class FlyWheel {
 
     // Default PIDF Coefficients
 //    private static final double DEFAULT_KP = 0.03000;
-    private static final double DEFAULT_KP = 0.01000;
+    private static final double DEFAULT_KP = 0.00600;
 
-//    private static final double DEFAULT_KI = 0.00400;
+    //    private static final double DEFAULT_KI = 0.00400;
     private static final double DEFAULT_KI = 0.00000;
-//    private static final double DEFAULT_KD = 0.00000;
+    //    private static final double DEFAULT_KD = 0.00000;
     private static final double DEFAULT_KD = 0.00000;
-//    private static final double DEFAULT_KF = 0.0;
-    private static final double DEFAULT_KF = 0.0;
+    //    private static final double DEFAULT_KF = 0.0;
+    private static final double DEFAULT_KF = 0.2;
 
     // PIDF Coefficients
     private double kP, kI, kD, kF;
@@ -69,7 +69,7 @@ public class FlyWheel {
         this.flyWheelNumber = number;
         // Configure motors
         this.motor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
-        this.motor.setDirection((number != FlyWheelNum.ONE) ? DcMotorSimple.Direction.FORWARD : DcMotorSimple.Direction.REVERSE);
+        this.motor.setDirection((number == FlyWheelNum.ONE) ? DcMotorSimple.Direction.FORWARD : DcMotorSimple.Direction.REVERSE);
 //        this.motor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
         this.motor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
 //        this.motor2.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
@@ -262,7 +262,7 @@ public class FlyWheel {
 //            plotClient.sendLineY2(time, motorAmps, 3); // Style 3 for Motor 1 Current
             // Add current values to the key-value table for easy reading
 //            plotClient.sendKeyValue(time, "motor_Amps", String.format(Locale.US, "%.3f", motorAmps));
-            
+
 
 
             plotClient.sendKeyValue(time, "motorPower" + flyWheelNumber, String.format(Locale.US, "%.3f", motorPower));

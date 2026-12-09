@@ -2,6 +2,8 @@ package org.firstinspires.ftc.teamcode.subsystems;
 
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
+import com.qualcomm.robotcore.hardware.DcMotorSimple;
+import com.qualcomm.robotcore.hardware.DigitalChannel;
 import com.qualcomm.robotcore.hardware.Servo;
 import com.qualcomm.robotcore.util.Range;
 
@@ -10,31 +12,30 @@ import org.firstinspires.ftc.robotcore.external.navigation.CurrentUnit;
 import org.firstinspires.ftc.teamcode.hardware.RobotHardware;
 import org.firstinspires.ftc.teamcode.util.FlowerWedge;
 import org.firstinspires.ftc.teamcode.util.HuskyLensUtil;
+import org.firstinspires.ftc.teamcode.util.PIDController;
 import org.firstinspires.ftc.teamcode.util.UdpClientPlot;
 
 import java.util.Locale;
 
 /**
- * The Intake subsystem is responsible for collecting game pieces from the field,
- * transporting them internally via dual motors (intake motor and feeder motor),
- * and managing lift and deployment positioning.
+ - The Intake subsystem is responsible for collecting game pieces from the field,
+ - transporting them internally via dual motors (intake motor and feeder motor),
+ - and managing lift and deployment positioning.
  */
 public class Intake {
-    private final FlowerWedge wedgeController;
 
-    // --- Height Presets (Encoder Ticks) ---
-    public static final int POSITION_BOTTOM = 0;
-    public static final int POSITION_MIDDLE = 1350;
-    public static final int POSITION_TOP = 2690;
-    public static final int POSITION_TOLERANCE = 25;
-
-    // --- State Variables ---
-    public boolean isLimitPressed = false;
-    private LiftState currentLiftState = LiftState.MANUAL;
-    public double manualPower = 0;
+    // --- ENUMS & PRESET CONSTANTS ---
 
     /**
-     * Enumeration representing the control modes / location states of the Lift.
+     - Enumeration representing control mode (POWER vs PID velocity control).
+     */
+    public enum ControlMode {
+        POWER,
+        PID
+    }
+
+    /**
+     - Enumeration representing the control modes / location states of the Lift.
      */
     public enum LiftState {
         BOTTOM,
@@ -44,15 +45,16 @@ public class Intake {
     }
 
     /**
-     * Position state for feeder mechanism.
+     - Position state for feeder mechanism.
      */
-    public enum FeederPosition {
-        UP,
-        DOWN
+    public enum FeederState {
+        ON,
+        OFF,
+        REVERSE
     }
 
     /**
-     * Height/Deploy position state for the intake assembly.
+     - Height/Deploy position state for the intake assembly.
      */
     public enum IntakePosition {
         UP,
@@ -60,63 +62,86 @@ public class Intake {
         LOW
     }
 
-    // =========================================================================
-    // CONSTANTS
-    // =========================================================================
+    // Height presets (encoder ticks)
+    public static final int POSITION_BOTTOM = 0;
+    public static final int POSITION_MIDDLE = 1350;
+    public static final int POSITION_TOP = 2690;
+    public static final int POSITION_TOLERANCE = 25;
 
-    private static final double TICKS_PER_REVOLUTION = 28.0;
+    // Mechanical & servo constants
+    private static final double TICKS_PER_REVOLUTION = 28.0; // Intake and feeder motors
+    private static final double MAX_TARGET_RPM = 6000.0;
 
     // Intake deployment servo position constants
     private static final double INTAKE_SERVO_UP_POS = 0.1;
     private static final double INTAKE_SERVO_MID_POS = 0.25;
-    private static final double INTAKE_SERVO_LOW_POS = 0.43;
+    private static final double INTAKE_SERVO_LOW_POS = 0.40;
 
-    // =========================================================================
-    // HARDWARE
-    // =========================================================================
+
+    // --- HARDWARE & SUBCONTROLLERS ---
 
     private final HuskyLensUtil intakeCamera;
+    private final FlowerWedge wedgeController;
 
     private final Servo intakeServo;
     private final DcMotorEx intakeMotor;
     private final DcMotorEx feederMotor;
+    private final DigitalChannel beam1;
+    private final DigitalChannel beam2;
 
-    // =========================================================================
-    // STATE VARIABLES
-    // =========================================================================
+    // PID Controllers for Intake & Feeder Velocity
+    private final PIDController intakePid = new PIDController(0.0003, 0.0000, 0.0000, 0.0000);
+    private final PIDController feederPid = new PIDController(0.0003, 0.0000, 0.0000, 0.0000);
 
+
+    // --- STATE VARIABLES ---
+
+    // Subsystem states
+    private ControlMode feederControlMode = ControlMode.POWER;
+    private ControlMode intakeControlMode = ControlMode.POWER;
     private IntakePosition currentIntakePosition = IntakePosition.UP;
+    private FeederState currentFeederState = FeederState.OFF;
+    private LiftState currentLiftState = LiftState.MANUAL;
+
+    // Motor & servo outputs
     private double currentIntakePostionTicks = 0.0;
     private double previousIntakePosition = 0.0;
-
     private double intakePower = 0.0;
-    private double feederPower = 0.0;
-
+    private double feederPower = 0.2;
+    private double shootingFeederPower = 0.25;
+    private double intakeTargetRPM = 0.0;
+    private double feederTargetRPM = 1200.0;
+    public double manualPower = 0;
     private double forwardRPM = 2200.0;
 
-    // --- DEBUGGING ---
+    private boolean shooting = false;
+
+    // Sensor & limit flags
+    public boolean isLimitPressed = false;
+
+    // Debugging
     private boolean isDebugEnabled = false;
     private UdpClientPlot plotClient;
     private String plotClientHost = "192.168.43.100";
     private int plotClientPort = 7778;
 
-    // =========================================================================
-    // CONSTRUCTOR
-    // =========================================================================
+
+    // --- CONSTRUCTOR ---
 
     /**
-     * Constructs the Intake subsystem and maps hardware components directly from RobotHardware.
-     *
-     * @param robot The initialized RobotHardware instance containing hardware mappings.
+     - Constructs the Intake subsystem and maps hardware components directly from RobotHardware.
+     - @param robot The initialized RobotHardware instance containing hardware mappings.
      */
     public Intake(RobotHardware robot) {
         this.intakeMotor = robot.intakeMotor;
         this.feederMotor = robot.feederMotor;
         this.intakeServo = robot.intakeServo;
+        this.beam1 = robot.feederBeamOne;
+        this.beam2 = robot.feederBeamTwo;
 
         if (this.intakeMotor != null) {
             this.intakeMotor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
-            this.intakeMotor.setDirection(DcMotor.Direction.FORWARD);
+            this.intakeMotor.setDirection(DcMotor.Direction.REVERSE);
             this.intakeMotor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
         }
 
@@ -126,21 +151,74 @@ public class Intake {
             this.feederMotor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
         }
 
+        if (this.beam1 != null) beam1.setMode(DigitalChannel.Mode.INPUT);
+        if (this.beam2 != null) beam2.setMode(DigitalChannel.Mode.INPUT);
+
+
         this.intakeCamera = new HuskyLensUtil(robot);
         this.wedgeController = new FlowerWedge(robot.liftServo, robot.liftEncoder, robot.liftLimitSwitchBottom, robot.liftLimitSwitchTop);
     }
 
-    // =========================================================================
-    // SUBSYSTEM LIFECYCLE & UPDATE METHODS
-    // =========================================================================
+
+    // --- SUBSYSTEM LIFECYCLE & UPDATE METHODS ---
 
     /**
-     * Periodic update method called during loop execution. Applies powers directly to
-     * intakeMotor and feederMotor based on current state and updates hardware heartbeats.
+     - Periodic update method called during loop execution. Applies powers directly to
+     - intakeMotor and feederMotor based on current state and updates hardware heartbeats.
      */
     public void update() {
-        if (intakeMotor != null) intakeMotor.setPower(intakePower);
-        if (feederMotor != null) feederMotor.setPower(feederPower);
+        if (intakeControlMode == ControlMode.PID) {
+            if (intakeMotor != null) {
+                if (intakeTargetRPM == 0) {
+                    intakeMotor.setPower(0);
+                    intakePid.reset();
+                } else {
+                    double calcPower = intakePid.calculate(getIntakeRPM(), intakeTargetRPM);
+                    intakeMotor.setPower(calcPower);
+                }
+            }
+
+
+        } else {
+            if (intakeMotor != null) intakeMotor.setPower(intakePower);
+
+
+        }
+
+        if (feederControlMode == ControlMode.PID) {
+            if (feederMotor != null) {
+                if (!shooting) {
+                    if (beamBroken()) {
+                        feederMotor.setPower(0);
+                        feederPid.reset();
+                    } else {
+                        if (feederTargetRPM == 0) {
+                            feederMotor.setPower(0);
+                            feederPid.reset();
+                        } else {
+                            double calcPower = feederPid.calculate(getFeederRPM(), feederTargetRPM);
+                            feederMotor.setPower(calcPower);
+                        }
+                    }
+                } else {
+                    double shootingTargetRPM = shootingFeederPower * MAX_TARGET_RPM;
+                    double calcPower = feederPid.calculate(getFeederRPM(), shootingTargetRPM);
+                    feederMotor.setPower(calcPower);
+                }
+            }
+        } else {
+            if (feederMotor != null) {
+                if (!shooting) {
+                    if (beamBroken()) {
+                        feederMotor.setPower(0);
+                    } else {
+                        feederMotor.setPower(feederPower);
+                    }
+                } else {
+                    feederMotor.setPower(shootingFeederPower);
+                }
+            }
+        }
 
         intakeCamera.update();
         wedgeController.update();
@@ -149,16 +227,33 @@ public class Intake {
 
         if (isDebugEnabled && plotClient != null) {
             long time = System.currentTimeMillis();
-            plotClient.sendLineY(time, getIntakeRPM(), 1);
-            plotClient.sendLineY(time, getFeederRPM(), 2);
-            plotClient.sendLineY2(time, intakePower, 1);
-            plotClient.sendLineY2(time, feederPower, 2);
+            // Left Y-Axis (Y1) - RPMs (Lines 5..8 to avoid conflict with Shooter FlyWheels 1..4)
+            plotClient.sendLineY(time, getIntakeRPM(), 5);
+            plotClient.sendLineY(time, intakeTargetRPM, 6);
+            plotClient.sendLineY(time, getFeederRPM(), 7);
+            plotClient.sendLineY(time, feederTargetRPM, 8);
 
-            double intakeAmp = (intakeMotor != null) ? intakeMotor.getCurrent(CurrentUnit.AMPS) : 0.0;
-            double feederAmp = (feederMotor != null) ? feederMotor.getCurrent(CurrentUnit.AMPS) : 0.0;
-            plotClient.sendLineY2(time, intakeAmp, 3);
-            plotClient.sendLineY2(time, feederAmp, 4);
+            // Right Y-Axis (Y2) - Powers & Beam Break Digital Levels (Lines 5..9 to avoid conflict with Shooter Y2 1..4)
+            plotClient.sendLineY2(time, intakePower, 5);
+            plotClient.sendLineY2(time, feederPower, 6);
 
+            double b1 = isBeam1Blocked() ? 5.0 : 0.0;
+            double b2 = isBeam2Blocked() ? 4.0 : 0.0;
+            double bOverall = beamBroken() ? 3.0 : 0.0;
+
+            plotClient.sendLineY2(time, b1, 7);
+            plotClient.sendLineY2(time, b2, 8);
+            plotClient.sendLineY2(time, bOverall, 9);
+
+            plotClient.sendKeyValue(time, "Intake Control Mode", intakeControlMode.toString());
+            plotClient.sendKeyValue(time, "Intake Control Mode", feederControlMode.toString());
+            plotClient.sendKeyValue(time, "Intake Target RPM", String.format(Locale.US, "%.0f", intakeTargetRPM));
+            plotClient.sendKeyValue(time, "Intake Actual RPM", String.format(Locale.US, "%.0f", getIntakeRPM()));
+            plotClient.sendKeyValue(time, "Feeder Target RPM", String.format(Locale.US, "%.0f", feederTargetRPM));
+            plotClient.sendKeyValue(time, "Feeder Actual RPM", String.format(Locale.US, "%.0f", getFeederRPM()));
+            plotClient.sendKeyValue(time, "Beam 1 (Feeder 1)", isBeam1Blocked() ? "BLOCKED" : "CLEAR");
+            plotClient.sendKeyValue(time, "Beam 2 (Feeder 2)", isBeam2Blocked() ? "BLOCKED" : "CLEAR");
+            plotClient.sendKeyValue(time, "Overall Beam Status", beamBroken() ? "BLOCKED (FEEDER STOPPED)" : "CLEAR");
             plotClient.sendKeyValue(time, "Intake Servo Ticks", String.format(Locale.US, "%.3f", currentIntakePostionTicks));
             plotClient.sendKeyValue(time, "Intake Preset", currentIntakePosition.toString());
             plotClient.sendKeyValue(time, "Lift Pos Ticks", String.valueOf(wedgeController.getLiftPosition()));
@@ -166,11 +261,58 @@ public class Intake {
         }
     }
 
-    public FlowerWedge getWedgeController() {
-        return wedgeController;
+    /**
+     - Stops all intake motors.
+     */
+    public void stop() {
+        intakePower = 0.0;
+        feederPower = 0.0;
+        intakeTargetRPM = 0.0;
+        feederTargetRPM = 0.0;
+        if (intakeMotor != null) intakeMotor.setPower(0.0);
+        if (feederMotor != null) feederMotor.setPower(0.0);
+        if (intakePid != null) intakePid.reset();
+        if (feederPid != null) feederPid.reset();
     }
 
-    public void setLiftState(LiftState state) {
+
+    // --- STATE & GET STATE METHODS ---
+
+    // Set state methods
+    public void setIntakeState(IntakePosition position) {
+        this.currentIntakePosition = position;
+        switch (position) {
+            case UP:
+                intakeServo.setPosition(INTAKE_SERVO_UP_POS);
+                intakePower = 0;
+                break;
+            case MID:
+                intakeServo.setPosition(INTAKE_SERVO_MID_POS);
+                intakePower = 0;
+                break;
+            case LOW:
+                intakeServo.setPosition(INTAKE_SERVO_LOW_POS);
+                intakePower = 1.0;
+                break;
+        }
+    }
+
+    public void setFeederState(FeederState state) {
+        this.currentFeederState = state;
+        switch (state) {
+            case ON:
+                feederPower = 1.0;
+                break;
+            case OFF:
+                feederPower = 0.0;
+                break;
+            case REVERSE:
+                feederPower = -1.0;
+                break;
+        }
+    }
+
+    public void setWedgeState(LiftState state) {
         this.currentLiftState = state;
         switch (state) {
             case BOTTOM:
@@ -188,104 +330,7 @@ public class Intake {
         }
     }
 
-    public LiftState getLiftState() {
-        return currentLiftState;
-    }
-
-    public void setLiftPower(double power) {
-        this.manualPower = power;
-        this.currentLiftState = LiftState.MANUAL;
-        wedgeController.setPower(power);
-    }
-
-    /**
-     * Stops all intake motors.
-     */
-    public void stop() {
-        intakePower = 0.0;
-        feederPower = 0.0;
-        if (intakeMotor != null) intakeMotor.setPower(0.0);
-        if (feederMotor != null) feederMotor.setPower(0.0);
-    }
-
-    // =========================================================================
-    // INTAKE & FEEDER DIRECT MOTOR CONTROL METHODS
-    // =========================================================================
-
-    /**
-     * Sets active power for the main front intake motor.
-     */
-    public void setIntakePower(double power) {
-        intakePower = Range.clip(power, -1.0, 1.0);
-    }
-
-    /**
-     * Sets active power for the internal feeder motor.
-     */
-    public void setFeederPower(double power) {
-        feederPower = Range.clip(power, -1.0, 1.0);
-    }
-
-    /**
-     * Sets power levels for both intake and feeder motors simultaneously.
-     */
-    public void setPowers(double intakePwr, double feederPwr) {
-        setIntakePower(intakePwr);
-        setFeederPower(feederPwr);
-    }
-
-    public void incrementIntakePower(double increment) {
-        setIntakePower(intakePower + increment);
-    }
-
-    public void incrementFeederPower(double increment) {
-        setFeederPower(feederPower + increment);
-    }
-
-    public double getIntakePower() {
-        return intakePower;
-    }
-
-    public double getFeederPower() {
-        return feederPower;
-    }
-
-    /**
-     * Gets calculated RPM for the main intake motor.
-     */
-    public double getIntakeRPM() {
-        if (intakeMotor == null) return 0.0;
-        return (intakeMotor.getVelocity() * 60.0) / TICKS_PER_REVOLUTION;
-    }
-
-    /**
-     * Gets calculated RPM for the internal feeder motor.
-     */
-    public double getFeederRPM() {
-        if (feederMotor == null) return 0.0;
-        return (feederMotor.getVelocity() * 60.0) / TICKS_PER_REVOLUTION;
-    }
-
-    public DcMotorEx getIntakeMotor() {
-        return intakeMotor;
-    }
-
-    public DcMotorEx getFeederMotor() {
-        return feederMotor;
-    }
-
-    public void setForwardRPM(double rpm) {
-        this.forwardRPM = rpm;
-    }
-
-    public double getForwardRPM() {
-        return forwardRPM;
-    }
-
-    // =========================================================================
-    // SERVO CONTROL METHODS
-    // =========================================================================
-
+    // Intake deployment state
     public void setIntakePosition(IntakePosition position) {
         if (intakeServo == null) return;
         switch (position) {
@@ -307,23 +352,41 @@ public class Intake {
         }
     }
 
-    public void setIntakePositionTicks(double ticks) {
-        intakeServo.setPosition(ticks);
-    }
-
     public void setIntakePositions(IntakePosition position) {
         currentIntakePosition = position;
+    }
+
+    public boolean getBeamBreak() {
+        return beamBroken();
+    }
+
+    public void shoot(boolean shoot) {
+        shooting = shoot;
     }
 
     public IntakePosition getIntakePosition() {
         return currentIntakePosition;
     }
 
+    public boolean isBeam1Blocked() {
+        return beam1 != null && !beam1.getState();
+    }
+
+    public boolean isBeam2Blocked() {
+        return beam2 != null && !beam2.getState();
+    }
+
+    public boolean beamBroken() {
+        return isBeam1Blocked() || isBeam2Blocked();
+    }
+
+    public void setIntakePositionTicks(double ticks) {
+        intakeServo.setPosition(ticks);
+    }
+
     public double getIntakePositionTicks() {
         return currentIntakePostionTicks;
     }
-
-
 
     public void incrementIntakePosition(double increment) {
         if (intakeServo != null) {
@@ -332,10 +395,171 @@ public class Intake {
         }
     }
 
-    // =========================================================================
-    // CAMERA & SENSOR METHODS
-    // =========================================================================
+    // Feeder state
+    public FeederState getFeederState() {
+        return currentFeederState;
+    }
 
+    // Lift / wedge state
+    public LiftState getLiftState() {
+        return currentLiftState;
+    }
+
+    public FlowerWedge getWedgeController() {
+        return wedgeController;
+    }
+
+    // Control Mode & PID Tuning State
+    public void setIntakeControlMode(ControlMode mode) {
+        this.intakeControlMode = mode;
+        if (mode == ControlMode.POWER) {
+            if (intakePid != null) intakePid.reset();
+        }
+    }
+
+    public void setFeederControlMode(ControlMode mode) {
+        this.feederControlMode = mode;
+        if (mode == ControlMode.POWER) {
+            if (feederPid != null) feederPid.reset();
+        }
+    }
+
+    public ControlMode getIntakeControlMode() {
+        return intakeControlMode;
+    }
+    public ControlMode getFeederControlMode() {
+        return feederControlMode;
+    }
+public void toggleIntakeControlMode() {
+        setIntakeControlMode(intakeControlMode == ControlMode.PID ? ControlMode.POWER : ControlMode.PID);
+    }
+    public void toggleFeederControlMode() {
+        setFeederControlMode(feederControlMode == ControlMode.PID ? ControlMode.POWER : ControlMode.PID);
+    }
+
+    public void setIntakeTargetRPM(double rpm) {
+        this.intakeTargetRPM = Range.clip(rpm, -MAX_TARGET_RPM, MAX_TARGET_RPM);
+        this.intakePower = this.intakeTargetRPM / MAX_TARGET_RPM;
+    }
+
+    public void setFeederTargetRPM(double rpm) {
+        this.feederTargetRPM = Range.clip(rpm, -MAX_TARGET_RPM, MAX_TARGET_RPM);
+        this.feederPower = this.feederTargetRPM / MAX_TARGET_RPM;
+    }
+
+    public double getIntakeTargetRPM() {
+        return intakeTargetRPM;
+    }
+
+    public double getFeederTargetRPM() {
+        return feederTargetRPM;
+    }
+
+    public PIDController getIntakePID() {
+        return intakePid;
+    }
+
+    public PIDController getFeederPID() {
+        return feederPid;
+    }
+
+    public void incrementP(double delta, int activeMotorIndex) {
+        if (activeMotorIndex == 0 || activeMotorIndex < 0) {
+            if (intakePid != null) intakePid.setP(intakePid.getP() + delta);
+        }
+        if (activeMotorIndex == 1 || activeMotorIndex < 0) {
+            if (feederPid != null) feederPid.setP(feederPid.getP() + delta);
+        }
+    }
+
+    public void incrementI(double delta, int activeMotorIndex) {
+        if (activeMotorIndex == 0 || activeMotorIndex < 0) {
+            if (intakePid != null) intakePid.setI(intakePid.getI() + delta);
+        }
+        if (activeMotorIndex == 1 || activeMotorIndex < 0) {
+            if (feederPid != null) feederPid.setI(feederPid.getI() + delta);
+        }
+    }
+
+    public void incrementD(double delta, int activeMotorIndex) {
+        if (activeMotorIndex == 0 || activeMotorIndex < 0) {
+            if (intakePid != null) intakePid.setD(intakePid.getD() + delta);
+        }
+        if (activeMotorIndex == 1 || activeMotorIndex < 0) {
+            if (feederPid != null) feederPid.setD(feederPid.getD() + delta);
+        }
+    }
+
+    public void incrementF(double delta, int activeMotorIndex) {
+        if (activeMotorIndex == 0 || activeMotorIndex < 0) {
+            if (intakePid != null) intakePid.setF(intakePid.getF() + delta);
+        }
+        if (activeMotorIndex == 1 || activeMotorIndex < 0) {
+            if (feederPid != null) feederPid.setF(feederPid.getF() + delta);
+        }
+    }
+
+    // Motor power & RPM state
+    /**
+     - Sets active power for the main front intake motor.
+     */
+    public void setIntakePower(double power) {
+        intakePower = Range.clip(power, -1.0, 1.0);
+        intakeTargetRPM = intakePower * MAX_TARGET_RPM;
+    }
+
+    public double getIntakePower() {
+        return intakePower;
+    }
+
+    /**
+     - Sets active power for the internal feeder motor.
+     */
+    public void setFeederPower(double power) {
+        feederPower = Range.clip(power, -1.0, 1.0);
+        feederTargetRPM = feederPower * MAX_TARGET_RPM;
+    }
+
+    public double getFeederPower() {
+        return feederPower;
+    }
+
+    /**
+     * Sets active power for the internal feeder motor when shooting.
+     */
+    public void setShootingFeederPower(double power) {
+        shootingFeederPower = Range.clip(power, -1.0, 1.0);
+    }
+
+    public double getShootingFeederPower() {
+        return shootingFeederPower;
+    }
+
+    /**
+     - Sets power levels for both intake and feeder motors simultaneously.
+     */
+    public void setPowers(double intakePwr, double feederPwr) {
+        setIntakePower(intakePwr);
+        setFeederPower(feederPwr);
+    }
+
+    public void incrementIntakePower(double increment) {
+        setIntakePower(intakePower + increment);
+    }
+
+    public void incrementFeederPower(double increment) {
+        setFeederPower(feederPower + increment);
+    }
+
+    public void setForwardRPM(double rpm) {
+        this.forwardRPM = rpm;
+    }
+
+    public double getForwardRPM() {
+        return forwardRPM;
+    }
+
+    // Camera & sensor state
     public void enableCameraSensing(boolean enable) {
     }
 
@@ -354,6 +578,59 @@ public class Intake {
         return intakeCamera.getLastBallDetected();
     }
 
+
+    // --- TESTING, DIAGNOSTICS & TELEMETRY METHODS ---
+
+    // Motor sensor getters
+    public DcMotorEx getIntakeMotor() {
+        return intakeMotor;
+    }
+
+    public DcMotorEx getFeederMotor() {
+        return feederMotor;
+    }
+
+    public int getIntakeEncoderPosition() {
+        return (intakeMotor != null) ? intakeMotor.getCurrentPosition() : 0;
+    }
+
+    public int getFeederEncoderPosition() {
+        return (feederMotor != null) ? feederMotor.getCurrentPosition() : 0;
+    }
+
+    /**
+     - Gets calculated RPM for the main intake motor.
+     */
+    public double getIntakeRPM() {
+        if (intakeMotor == null) return 0.0;
+        return (intakeMotor.getVelocity() * 60.0) / TICKS_PER_REVOLUTION;
+    }
+
+    /**
+     - Gets calculated RPM for the internal feeder motor.
+     */
+    public double getFeederRPM() {
+        if (feederMotor == null) return 0.0;
+        return (feederMotor.getVelocity() * 60.0) / TICKS_PER_REVOLUTION;
+    }
+
+    public double getIntakeVelocity() {
+        return (intakeMotor != null) ? intakeMotor.getVelocity() : 0.0;
+    }
+
+    public double getFeederVelocity() {
+        return (feederMotor != null) ? feederMotor.getVelocity() : 0.0;
+    }
+
+    public double getIntakeCurrentAmps() {
+        return (intakeMotor != null) ? intakeMotor.getCurrent(CurrentUnit.AMPS) : 0.0;
+    }
+
+    public double getFeederCurrentAmps() {
+        return (feederMotor != null) ? feederMotor.getCurrent(CurrentUnit.AMPS) : 0.0;
+    }
+
+    // UDP plot debugging
     public void setDebug(boolean enable) {
         if (enable && !this.isDebugEnabled) {
             this.isDebugEnabled = true;
@@ -363,17 +640,23 @@ public class Intake {
                     long initTime = System.currentTimeMillis();
                     plotClient.sendYUnits(initTime, "RPM");
                     plotClient.sendYLimits(initTime, 6000.0, -6000.0);
-                    plotClient.sendYUnits2(initTime + 1, "Power / Current(A)");
+                    plotClient.sendYUnits2(initTime + 1, "Power / Beam Break Status");
                     plotClient.sendYLimits2(initTime + 1, 10.0, -1.0);
 
-                    plotClient.sendSeriesNameLine(initTime + 2, "Intake RPM", 1);
-                    plotClient.sendSeriesNameLine(initTime + 3, "Feeder RPM", 2);
-                    plotClient.sendSeriesNameLine2(initTime + 4, "Intake Power", 1);
-                    plotClient.sendSeriesNameLine2(initTime + 5, "Feeder Power", 2);
-                    plotClient.sendSeriesNameLine2(initTime + 6, "Intake Current (A)", 3);
-                    plotClient.sendSeriesNameLine2(initTime + 7, "Feeder Current (A)", 4);
+                    // Y1 Series (Lines 5..8 to avoid conflict with Shooter FlyWheels 1..4)
+                    plotClient.sendSeriesNameLine(initTime + 2, "Intake RPM", 5);
+                    plotClient.sendSeriesNameLine(initTime + 3, "Intake Target RPM", 6);
+                    plotClient.sendSeriesNameLine(initTime + 4, "Feeder RPM", 7);
+                    plotClient.sendSeriesNameLine(initTime + 5, "Feeder Target RPM", 8);
 
-                    plotClient.sendTextMarker(initTime + 8, "Intake Subsystem Debug Enabled", "top");
+                    // Y2 Series (Lines 5..9 to avoid conflict with Shooter Y2 Lines 1..4)
+                    plotClient.sendSeriesNameLine2(initTime + 6, "Intake Power", 5);
+                    plotClient.sendSeriesNameLine2(initTime + 7, "Feeder Power", 6);
+                    plotClient.sendSeriesNameLine2(initTime + 8, "Beam 1 Blocked", 7);
+                    plotClient.sendSeriesNameLine2(initTime + 9, "Beam 2 Blocked", 8);
+                    plotClient.sendSeriesNameLine2(initTime + 10, "Overall Beam Broken", 9);
+
+                    plotClient.sendTextMarker(initTime + 11, "Intake Subsystem Debug Enabled", "top");
                 }
             }
         } else if (!enable && this.isDebugEnabled) {
@@ -404,52 +687,31 @@ public class Intake {
         this.isDebugEnabled = false;
     }
 
-    // --- Motor Sensor & State Getters ---
-
-    public int getIntakeEncoderPosition() {
-        return (intakeMotor != null) ? intakeMotor.getCurrentPosition() : 0;
-    }
-
-    public int getFeederEncoderPosition() {
-        return (feederMotor != null) ? feederMotor.getCurrentPosition() : 0;
-    }
-
-    public double getIntakeVelocity() {
-        return (intakeMotor != null) ? intakeMotor.getVelocity() : 0.0;
-    }
-
-    public double getFeederVelocity() {
-        return (feederMotor != null) ? feederMotor.getVelocity() : 0.0;
-    }
-
-    public double getIntakeCurrentAmps() {
-        return (intakeMotor != null) ? intakeMotor.getCurrent(CurrentUnit.AMPS) : 0.0;
-    }
-
-    public double getFeederCurrentAmps() {
-        return (feederMotor != null) ? feederMotor.getCurrent(CurrentUnit.AMPS) : 0.0;
-    }
-
-    // =========================================================================
-    // TELEMETRY METHODS
-    // =========================================================================
-
+    // Telemetry
     public void addIntakeCameraTelemetry(Telemetry telemetry) {
         intakeCamera.addTelemetry(telemetry);
     }
 
     public void addDebugTelemetry(Telemetry telemetry) {
         telemetry.addLine("\n=== INTAKE SUBSYSTEM DIAGNOSTICS ===");
+        telemetry.addData("Intake Control Mode", intakeControlMode);
+        telemetry.addData("Feeder Control Mode", feederControlMode);
+
         telemetry.addData("Intake Motor", intakeMotor != null ? "CONNECTED" : "NOT FOUND");
-        telemetry.addData("  > Power", "%.2f", intakePower);
+        telemetry.addData("  > Power / Target RPM", "%.2f / %.0f RPM", intakePower, intakeTargetRPM);
         telemetry.addData("  > RPM / Velocity", "%.0f RPM (%.1f t/s)", getIntakeRPM(), getIntakeVelocity());
         telemetry.addData("  > Encoder Ticks", getIntakeEncoderPosition());
         telemetry.addData("  > Current Draw", "%.2f A", getIntakeCurrentAmps());
+        telemetry.addData("  > PID Values", "P:%.5f, I:%.5f, D:%.5f, F:%.5f",
+                intakePid.getP(), intakePid.getI(), intakePid.getD(), intakePid.getF());
 
         telemetry.addData("Feeder Motor", feederMotor != null ? "CONNECTED" : "NOT FOUND");
-        telemetry.addData("  > Power", "%.2f", feederPower);
+        telemetry.addData("  > Power / Target RPM", "%.2f / %.0f RPM", feederPower, feederTargetRPM);
         telemetry.addData("  > RPM / Velocity", "%.0f RPM (%.1f t/s)", getFeederRPM(), getFeederVelocity());
         telemetry.addData("  > Encoder Ticks", getFeederEncoderPosition());
+        telemetry.addData("  > Current Draw", "%.2f A", getFeederCurrentAmps());
+        telemetry.addData("  > PID Values", "P:%.5f, I:%.5f, D:%.5f, F:%.5f",
+                feederPid.getP(), feederPid.getI(), feederPid.getD(), feederPid.getF());
         telemetry.addData("  > Current Draw", "%.2f A", getFeederCurrentAmps());
 
         telemetry.addData("Intake Servo Pos Ticks", "%.3f (Preset: %s)", currentIntakePostionTicks, currentIntakePosition);
