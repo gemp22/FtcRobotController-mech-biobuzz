@@ -21,6 +21,7 @@ import com.qualcomm.robotcore.util.Range;
  *
  * Telemetry is displayed to show the current target position and power.
  */
+@Disabled
 @Utility(name = "Servo Test")
 //@Disabled
 public class ServoTestOpMode extends OpMode {

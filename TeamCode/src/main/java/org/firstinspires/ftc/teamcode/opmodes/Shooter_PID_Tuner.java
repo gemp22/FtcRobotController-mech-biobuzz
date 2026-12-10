@@ -1,6 +1,7 @@
 package org.firstinspires.ftc.teamcode.opmodes;
 
 import com.qualcomm.hardware.lynx.LynxModule;
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import org.firstinspires.ftc.teamcode.hardware.RobotHardware;
@@ -33,6 +34,7 @@ import java.util.Locale;
  * Triangle / Square: Adjust Forward RPM
  * SHARE Button:     Toggle UDP Debug
  */
+@Disabled
 @Utility(name = "Shooter PID Tuner")
 public class Shooter_PID_Tuner extends OpMode {
 

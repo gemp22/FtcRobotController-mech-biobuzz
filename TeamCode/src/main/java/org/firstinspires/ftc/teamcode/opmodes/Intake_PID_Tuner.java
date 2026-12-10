@@ -1,6 +1,7 @@
 package org.firstinspires.ftc.teamcode.opmodes;
 
 import com.qualcomm.hardware.lynx.LynxModule;
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.Utility;
 import com.qualcomm.robotcore.util.ElapsedTime;
@@ -29,6 +30,7 @@ import org.firstinspires.ftc.teamcode.util.FlowerWedge;
  * Button A / B / Y: Target Position Presets (BOTTOM / MIDDLE / TOP)
  * D-Pad Up / Down: Adjust Target Position (+/- 50 Ticks)
  */
+@Disabled
 @Utility(name = "Intake & Shooter Power Tuner")
 public class Intake_PID_Tuner extends OpMode {
 

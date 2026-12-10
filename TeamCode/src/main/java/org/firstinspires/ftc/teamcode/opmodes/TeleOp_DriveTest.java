@@ -3,6 +3,7 @@ package org.firstinspires.ftc.teamcode.opmodes;
 import com.qualcomm.robotcore.eventloop.opmode.Disabled;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
+import com.qualcomm.robotcore.eventloop.opmode.Utility;
 
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
@@ -19,7 +20,7 @@ import java.util.Locale;
  * It allows for standard joystick control but overrides it with fixed-distance
  * movements when specific buttons are pressed.
  */
-@TeleOp(name = "TeleOp Drivetrain Test", group = "Test")
+@Utility(name = "TeleOp Drivetrain Test")
 @Disabled
 public class TeleOp_DriveTest extends OpMode {
 
