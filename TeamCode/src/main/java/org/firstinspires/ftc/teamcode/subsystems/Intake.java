@@ -4,6 +4,7 @@ import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.DigitalChannel;
+import com.qualcomm.robotcore.hardware.PIDFCoefficients;
 import com.qualcomm.robotcore.hardware.Servo;
 import com.qualcomm.robotcore.util.Range;
 
@@ -12,7 +13,6 @@ import org.firstinspires.ftc.robotcore.external.navigation.CurrentUnit;
 import org.firstinspires.ftc.teamcode.hardware.RobotHardware;
 import org.firstinspires.ftc.teamcode.util.FlowerWedge;
 import org.firstinspires.ftc.teamcode.util.HuskyLensUtil;
-import org.firstinspires.ftc.teamcode.util.PIDController;
 import org.firstinspires.ftc.teamcode.util.UdpClientPlot;
 
 import java.util.Locale;
@@ -89,10 +89,6 @@ public class Intake {
     private final DigitalChannel beam1;
     private final DigitalChannel beam2;
 
-    // PID Controllers for Intake & Feeder Velocity
-    private final PIDController intakePid = new PIDController(0.0003, 0.0000, 0.0000, 0.0000);
-    private final PIDController feederPid = new PIDController(0.0003, 0.0000, 0.0000, 0.0000);
-
 
     // --- STATE VARIABLES ---
 
@@ -147,7 +143,6 @@ public class Intake {
 
         if (this.feederMotor != null) {
             this.feederMotor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
-//            this.feederMotor.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
             this.feederMotor.setDirection(DcMotor.Direction.REVERSE);
             this.feederMotor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
         }
@@ -172,18 +167,13 @@ public class Intake {
             if (intakeMotor != null) {
                 if (intakeTargetRPM == 0) {
                     intakeMotor.setPower(0);
-                    intakePid.reset();
                 } else {
-//                    double calcPower = intakePid.calculate(getIntakeRPM(), intakeTargetRPM);
-//                    intakeMotor.setPower(calcPower);
+                    double targetTicksPerSecond = (intakeTargetRPM * TICKS_PER_REVOLUTION) / 60.0;
+                    intakeMotor.setVelocity(targetTicksPerSecond);
                 }
             }
-
-
         } else {
             if (intakeMotor != null) intakeMotor.setPower(intakePower);
-
-
         }
 
         if (feederControlMode == ControlMode.PID) {
@@ -191,21 +181,18 @@ public class Intake {
                 if (!shooting) {
                     if (beamBroken()) {
                         feederMotor.setPower(0);
-                        feederPid.reset();
                     } else {
                         if (feederTargetRPM == 0) {
                             feederMotor.setPower(0);
-                            feederPid.reset();
                         } else {
                             double targetTicksPerSecond = (feederTargetRPM * TICKS_PER_REVOLUTION) / 60.0;
                             feederMotor.setVelocity(targetTicksPerSecond);
-//                            feederMotor.setPower(calcPower);
                         }
                     }
                 } else {
                     double shootingTargetRPM = shootingFeederPower * MAX_TARGET_RPM;
-                    double calcPower = feederPid.calculate(getFeederRPM(), shootingTargetRPM);
-                    feederMotor.setPower(calcPower);
+                    double targetTicksPerSecond = (shootingTargetRPM * TICKS_PER_REVOLUTION) / 60.0;
+                    feederMotor.setVelocity(targetTicksPerSecond);
                 }
             }
         } else {
@@ -273,8 +260,6 @@ public class Intake {
         feederTargetRPM = 0.0;
         if (intakeMotor != null) intakeMotor.setPower(0.0);
         if (feederMotor != null) feederMotor.setPower(0.0);
-        if (intakePid != null) intakePid.reset();
-        if (feederPid != null) feederPid.reset();
     }
 
 
@@ -414,16 +399,10 @@ public class Intake {
     // Control Mode & PID Tuning State
     public void setIntakeControlMode(ControlMode mode) {
         this.intakeControlMode = mode;
-        if (mode == ControlMode.POWER) {
-            if (intakePid != null) intakePid.reset();
-        }
     }
 
     public void setFeederControlMode(ControlMode mode) {
         this.feederControlMode = mode;
-        if (mode == ControlMode.POWER) {
-            if (feederPid != null) feederPid.reset();
-        }
     }
 
     public ControlMode getIntakeControlMode() {
@@ -457,47 +436,83 @@ public void toggleIntakeControlMode() {
         return feederTargetRPM;
     }
 
-    public PIDController getIntakePID() {
-        return intakePid;
+    public void setIntakePIDFCoefficients(double p, double i, double d, double f) {
+        if (intakeMotor != null) {
+            intakeMotor.setVelocityPIDFCoefficients(p, i, d, f);
+        }
     }
 
-    public PIDController getFeederPID() {
-        return feederPid;
+    public void setFeederPIDFCoefficients(double p, double i, double d, double f) {
+        if (feederMotor != null) {
+            feederMotor.setVelocityPIDFCoefficients(p, i, d, f);
+        }
+    }
+
+    public PIDFCoefficients getIntakePIDFCoefficients() {
+        return intakeMotor != null ? intakeMotor.getPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER) : new PIDFCoefficients();
+    }
+
+    public PIDFCoefficients getFeederPIDFCoefficients() {
+        return feederMotor != null ? feederMotor.getPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER) : new PIDFCoefficients();
     }
 
     public void incrementP(double delta, int activeMotorIndex) {
         if (activeMotorIndex == 0 || activeMotorIndex < 0) {
-            if (intakePid != null) intakePid.setP(intakePid.getP() + delta);
+            if (intakeMotor != null) {
+                PIDFCoefficients c = getIntakePIDFCoefficients();
+                setIntakePIDFCoefficients(c.p + delta, c.i, c.d, c.f);
+            }
         }
         if (activeMotorIndex == 1 || activeMotorIndex < 0) {
-            if (feederPid != null) feederPid.setP(feederPid.getP() + delta);
+            if (feederMotor != null) {
+                PIDFCoefficients c = getFeederPIDFCoefficients();
+                setFeederPIDFCoefficients(c.p + delta, c.i, c.d, c.f);
+            }
         }
     }
 
     public void incrementI(double delta, int activeMotorIndex) {
         if (activeMotorIndex == 0 || activeMotorIndex < 0) {
-            if (intakePid != null) intakePid.setI(intakePid.getI() + delta);
+            if (intakeMotor != null) {
+                PIDFCoefficients c = getIntakePIDFCoefficients();
+                setIntakePIDFCoefficients(c.p, c.i + delta, c.d, c.f);
+            }
         }
         if (activeMotorIndex == 1 || activeMotorIndex < 0) {
-            if (feederPid != null) feederPid.setI(feederPid.getI() + delta);
+            if (feederMotor != null) {
+                PIDFCoefficients c = getFeederPIDFCoefficients();
+                setFeederPIDFCoefficients(c.p, c.i + delta, c.d, c.f);
+            }
         }
     }
 
     public void incrementD(double delta, int activeMotorIndex) {
         if (activeMotorIndex == 0 || activeMotorIndex < 0) {
-            if (intakePid != null) intakePid.setD(intakePid.getD() + delta);
+            if (intakeMotor != null) {
+                PIDFCoefficients c = getIntakePIDFCoefficients();
+                setIntakePIDFCoefficients(c.p, c.i, c.d + delta, c.f);
+            }
         }
         if (activeMotorIndex == 1 || activeMotorIndex < 0) {
-            if (feederPid != null) feederPid.setD(feederPid.getD() + delta);
+            if (feederMotor != null) {
+                PIDFCoefficients c = getFeederPIDFCoefficients();
+                setFeederPIDFCoefficients(c.p, c.i, c.d + delta, c.f);
+            }
         }
     }
 
     public void incrementF(double delta, int activeMotorIndex) {
         if (activeMotorIndex == 0 || activeMotorIndex < 0) {
-            if (intakePid != null) intakePid.setF(intakePid.getF() + delta);
+            if (intakeMotor != null) {
+                PIDFCoefficients c = getIntakePIDFCoefficients();
+                setIntakePIDFCoefficients(c.p, c.i, c.d, c.f + delta);
+            }
         }
         if (activeMotorIndex == 1 || activeMotorIndex < 0) {
-            if (feederPid != null) feederPid.setF(feederPid.getF() + delta);
+            if (feederMotor != null) {
+                PIDFCoefficients c = getFeederPIDFCoefficients();
+                setFeederPIDFCoefficients(c.p, c.i, c.d, c.f + delta);
+            }
         }
     }
 
@@ -704,17 +719,18 @@ public void toggleIntakeControlMode() {
         telemetry.addData("  > RPM / Velocity", "%.0f RPM (%.1f t/s)", getIntakeRPM(), getIntakeVelocity());
         telemetry.addData("  > Encoder Ticks", getIntakeEncoderPosition());
         telemetry.addData("  > Current Draw", "%.2f A", getIntakeCurrentAmps());
+        PIDFCoefficients intakeCoeffs = getIntakePIDFCoefficients();
         telemetry.addData("  > PID Values", "P:%.5f, I:%.5f, D:%.5f, F:%.5f",
-                intakePid.getP(), intakePid.getI(), intakePid.getD(), intakePid.getF());
+                intakeCoeffs.p, intakeCoeffs.i, intakeCoeffs.d, intakeCoeffs.f);
 
         telemetry.addData("Feeder Motor", feederMotor != null ? "CONNECTED" : "NOT FOUND");
         telemetry.addData("  > Power / Target RPM", "%.2f / %.0f RPM", feederPower, feederTargetRPM);
         telemetry.addData("  > RPM / Velocity", "%.0f RPM (%.1f t/s)", getFeederRPM(), getFeederVelocity());
         telemetry.addData("  > Encoder Ticks", getFeederEncoderPosition());
         telemetry.addData("  > Current Draw", "%.2f A", getFeederCurrentAmps());
+        PIDFCoefficients feederCoeffs = getFeederPIDFCoefficients();
         telemetry.addData("  > PID Values", "P:%.5f, I:%.5f, D:%.5f, F:%.5f",
-                feederPid.getP(), feederPid.getI(), feederPid.getD(), feederPid.getF());
-        telemetry.addData("  > Current Draw", "%.2f A", getFeederCurrentAmps());
+                feederCoeffs.p, feederCoeffs.i, feederCoeffs.d, feederCoeffs.f);
 
         telemetry.addData("Intake Servo Pos Ticks", "%.3f (Preset: %s)", currentIntakePostionTicks, currentIntakePosition);
 

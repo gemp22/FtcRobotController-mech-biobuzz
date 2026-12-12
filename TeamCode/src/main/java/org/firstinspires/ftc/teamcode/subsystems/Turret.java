@@ -198,13 +198,13 @@ public class Turret {
         double output = 0.0;
 
         if (Math.abs(error) > tolerance) {
-//            output = pidController.calculate(currentPos, targetPosition);
+            output = pidController.calculate(currentPos, targetPosition);
             // Minimum power to overcome CRServo deadband / friction
             if (Math.abs(output) < minPower) {
                 output = Math.copySign(minPower, error);
             }
         } else {
-            // pidController.calculate(currentPos, targetPosition);
+             pidController.calculate(currentPos, targetPosition);
         }
 
         output = applySoftwareLimitPower(currentPos, output);

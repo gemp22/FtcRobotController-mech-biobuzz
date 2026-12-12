@@ -3,6 +3,7 @@ package org.firstinspires.ftc.teamcode.opmodes;
 import com.qualcomm.hardware.lynx.LynxModule;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.Utility;
+import com.qualcomm.robotcore.hardware.PIDFCoefficients;
 import com.qualcomm.robotcore.util.ElapsedTime;
 import com.qualcomm.robotcore.util.MovingStatistics;
 import com.qualcomm.robotcore.util.Range;
@@ -761,12 +762,14 @@ public class Subsystem_Test extends OpMode {
             telemetry.addData("Direction Multiplier", motorDirectionMultiplier > 0 ? "NORMAL (1.0)" : "REVERSED (-1.0)");
             telemetry.addData("Intake Control Mode", intake.getIntakeControlMode());
             if (intake.getIntakeControlMode() == Intake.ControlMode.PID) {
+                PIDFCoefficients intakeCoeffs = intake.getIntakePIDFCoefficients();
+                PIDFCoefficients feederCoeffs = intake.getFeederPIDFCoefficients();
                 telemetry.addData("Intake Target RPM", "%.0f (Actual: %.0f)", intakeTestRPM, intake.getIntakeRPM());
                 telemetry.addData("Intake PID Values", "P:%.5f, I:%.5f, D:%.5f, F:%.5f",
-                        intake.getIntakePID().getP(), intake.getIntakePID().getI(), intake.getIntakePID().getD(), intake.getIntakePID().getF());
+                        intakeCoeffs.p, intakeCoeffs.i, intakeCoeffs.d, intakeCoeffs.f);
                 telemetry.addData("Feeder Target RPM", "%.0f (Actual: %.0f)", feederTestRPM, intake.getFeederRPM());
                 telemetry.addData("Feeder PID Values", "P:%.5f, I:%.5f, D:%.5f, F:%.5f",
-                        intake.getFeederPID().getP(), intake.getFeederPID().getI(), intake.getFeederPID().getD(), intake.getFeederPID().getF());
+                        feederCoeffs.p, feederCoeffs.i, feederCoeffs.d, feederCoeffs.f);
             } else {
                 telemetry.addData("Intake Motor Power", "%.2f (RPM: %.0f)", intakeTestSpeed, intake.getIntakeRPM());
                 telemetry.addData("Feeder Slow Speed (Intaking)", "%.2f (RPM: %.0f)", feederTestSpeed, intake.getFeederRPM());
@@ -912,12 +915,14 @@ public class Subsystem_Test extends OpMode {
         telemetry.addLine("\n--- INTAKE MOTORS ONLY ---");
         telemetry.addData("Intake Control Mode", intake.getIntakeControlMode());
         if (intake.getIntakeControlMode() == Intake.ControlMode.PID) {
+            PIDFCoefficients intakeCoeffs2 = intake.getIntakePIDFCoefficients();
+            PIDFCoefficients feederCoeffs2 = intake.getFeederPIDFCoefficients();
             telemetry.addData("Intake Target RPM", "%.0f (Actual: %.0f)", intakeTestRPM, intake.getIntakeRPM());
             telemetry.addData("Intake PID Values", "P:%.5f, I:%.5f, D:%.5f, F:%.5f",
-                    intake.getIntakePID().getP(), intake.getIntakePID().getI(), intake.getIntakePID().getD(), intake.getIntakePID().getF());
+                    intakeCoeffs2.p, intakeCoeffs2.i, intakeCoeffs2.d, intakeCoeffs2.f);
             telemetry.addData("Feeder Target RPM", "%.0f (Actual: %.0f)", feederTestRPM, intake.getFeederRPM());
             telemetry.addData("Feeder PID Values", "P:%.5f, I:%.5f, D:%.5f, F:%.5f",
-                    intake.getFeederPID().getP(), intake.getFeederPID().getI(), intake.getFeederPID().getD(), intake.getFeederPID().getF());
+                    feederCoeffs2.p, feederCoeffs2.i, feederCoeffs2.d, feederCoeffs2.f);
         } else {
             telemetry.addData("Intake Motor Power", "%.2f (RPM: %.0f)", intakeTestSpeed, intake.getIntakeRPM());
             telemetry.addData("Feeder Motor Power", "%.2f (RPM: %.0f)", feederTestSpeed, intake.getFeederRPM());
