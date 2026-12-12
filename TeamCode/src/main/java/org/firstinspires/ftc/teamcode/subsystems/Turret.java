@@ -198,13 +198,13 @@ public class Turret {
         double output = 0.0;
 
         if (Math.abs(error) > tolerance) {
-            output = pidController.calculate(currentPos, targetPosition);
+//            output = pidController.calculate(currentPos, targetPosition);
             // Minimum power to overcome CRServo deadband / friction
             if (Math.abs(output) < minPower) {
                 output = Math.copySign(minPower, error);
             }
         } else {
-            pidController.calculate(currentPos, targetPosition);
+            // pidController.calculate(currentPos, targetPosition);
         }
 
         output = applySoftwareLimitPower(currentPos, output);
@@ -544,7 +544,7 @@ public class Turret {
         telemetry.addData("Commanded Manual Power", "%.3f", manualPower);
         telemetry.addData("PIDF Coefficients", "P: %.5f | I: %.5f | D: %.5f | F: %.5f",
                 pidController.getP(), pidController.getI(), pidController.getD(), pidController.getF());
-        telemetry.addData("PID Controller Output", "%.4f", pidController.calculate(currentPos, targetPosition));
+        //telemetry.addData("PID Controller Output", "%.4f", pidController.calculate(currentPos, targetPosition));
         telemetry.addData("Min Deadband Power", "%.3f", minPower);
         telemetry.addData("Position Tolerance", "%d ticks", tolerance);
 

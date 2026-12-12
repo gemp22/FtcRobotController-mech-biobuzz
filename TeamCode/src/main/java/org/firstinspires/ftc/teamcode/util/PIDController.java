@@ -3,6 +3,10 @@ package org.firstinspires.ftc.teamcode.util;
 import com.qualcomm.robotcore.util.ElapsedTime;
 import com.qualcomm.robotcore.util.Range;
 
+import org.firstinspires.ftc.teamcode.commands.CommandScheduler;
+
+import java.util.Locale;
+
 /**
  * A general-purpose PIDF (Proportional, Integral, Derivative, Feedforward) Controller.
  * Supports position/velocity control for mechanisms such as lifts (FlowerWedge), turrets,
@@ -137,6 +141,7 @@ public class PIDController {
         this.integralSum = 0.0;
         this.lastError = 0.0;
         this.timer.reset();
+        System.out.printf(Locale.US, "ALEJANDRO PIDController REST");
     }
 
     /**
@@ -190,7 +195,11 @@ public class PIDController {
         double f = kF * Math.signum(error);
 
         double output = p + i + d + f;
-        return Range.clip(output, minOutput, maxOutput);
+        System.out.printf(Locale.US, "ALEJANDRO output (before clip):%.3f p:%.3f i:%.3f d:%.3f f:%.3f err:%.3f target:%.3f current:%.3f %n",
+                output,
+                p,
+                i,d,f,error,target,current);
+       return Range.clip(output, (target >= 0) ? 0.0 : -1.0, (target >= 0) ? 1.0 : 0.0);
     }
 
     /**

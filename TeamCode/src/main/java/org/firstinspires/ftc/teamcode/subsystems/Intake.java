@@ -147,6 +147,7 @@ public class Intake {
 
         if (this.feederMotor != null) {
             this.feederMotor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
+//            this.feederMotor.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
             this.feederMotor.setDirection(DcMotor.Direction.REVERSE);
             this.feederMotor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
         }
@@ -173,8 +174,8 @@ public class Intake {
                     intakeMotor.setPower(0);
                     intakePid.reset();
                 } else {
-                    double calcPower = intakePid.calculate(getIntakeRPM(), intakeTargetRPM);
-                    intakeMotor.setPower(calcPower);
+//                    double calcPower = intakePid.calculate(getIntakeRPM(), intakeTargetRPM);
+//                    intakeMotor.setPower(calcPower);
                 }
             }
 
@@ -196,8 +197,9 @@ public class Intake {
                             feederMotor.setPower(0);
                             feederPid.reset();
                         } else {
-                            double calcPower = feederPid.calculate(getFeederRPM(), feederTargetRPM);
-                            feederMotor.setPower(calcPower);
+                            double targetTicksPerSecond = (feederTargetRPM * TICKS_PER_REVOLUTION) / 60.0;
+                            feederMotor.setVelocity(targetTicksPerSecond);
+//                            feederMotor.setPower(calcPower);
                         }
                     }
                 } else {

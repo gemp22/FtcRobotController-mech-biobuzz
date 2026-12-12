@@ -276,7 +276,7 @@ public class FlowerWedge {
                 motorPower = (error > 0) ? LIFT_SPEED : -LIFT_SPEED;
             }
         } else {
-            motorPower = pidController.calculate(currentPos, targetPosition);
+            //motorPower = pidController.calculate(currentPos, targetPosition);
         }
 
         applyPower(motorPower, currentPos);
