@@ -82,7 +82,6 @@ public class Turret {
     // Subsystem & vision state
     private ControlMode controlMode = ControlMode.MANUAL;
     private AprilTags selectedCluster = AprilTags.BLUE_NEAR;
-    private boolean isManualMode = true;
 
     // Position & inversion state
     private int targetPosition = 0;
@@ -187,7 +186,7 @@ public class Turret {
         }
 
         // 2. Manual power override
-        if (isManualMode || controlMode == ControlMode.MANUAL) {
+        if (controlMode == ControlMode.MANUAL) {
             double power = applySoftwareLimitPower(currentPos, manualPower);
             if (turretServo != null) turretServo.setPower(Range.clip(power, -1.0, 1.0));
             return;
@@ -230,7 +229,6 @@ public class Turret {
     // Control mode state
     public void setControlMode(ControlMode mode) {
         this.controlMode = mode;
-        this.isManualMode = (mode == ControlMode.MANUAL);
     }
 
     public ControlMode getControlMode() {
@@ -238,12 +236,11 @@ public class Turret {
     }
 
     public boolean isManualMode() {
-        return (controlMode == ControlMode.MANUAL) || isManualMode;
+        return controlMode == ControlMode.MANUAL;
     }
 
     public void startLimelightTracking() {
         this.controlMode = ControlMode.LIMELIGHT_TRACKING;
-        this.isManualMode = false;
         if (limelight != null) {
             limelight.start();
         }
@@ -315,7 +312,6 @@ public class Turret {
     // Position & manual power state
     public void setTargetPosition(int target) {
         this.controlMode = ControlMode.POSITION;
-        this.isManualMode = false;
         this.targetPosition = clampPositionTicks(target);
         this.pidController.setTarget(this.targetPosition);
         this.pidController.reset();
@@ -329,7 +325,6 @@ public class Turret {
         int currentPos = clampPositionTicks(getTurretPosition());
         this.targetPosition = currentPos;
         this.controlMode = ControlMode.POSITION;
-        this.isManualMode = false;
         this.manualPower = 0.0;
         this.pidController.setTarget(this.targetPosition);
     }
@@ -337,9 +332,8 @@ public class Turret {
     public void setPower(double power) {
         if (Math.abs(power) > MANUAL_DEADBAND) {
             this.controlMode = ControlMode.MANUAL;
-            this.isManualMode = true;
             this.manualPower = Range.clip(power, -1.0, 1.0);
-        } else if (controlMode == ControlMode.MANUAL || isManualMode) {
+        } else if (controlMode == ControlMode.MANUAL) {
             this.manualPower = 0.0;
         }
     }
@@ -347,9 +341,8 @@ public class Turret {
     public void setManualPower(double power) {
         if (Math.abs(power) > MANUAL_DEADBAND) {
             this.controlMode = ControlMode.MANUAL;
-            this.isManualMode = true;
             this.manualPower = Range.clip(power, -1.0, 1.0);
-        } else if (controlMode == ControlMode.MANUAL || isManualMode) {
+        } else if (controlMode == ControlMode.MANUAL) {
             this.manualPower = 0.0;
         }
     }
