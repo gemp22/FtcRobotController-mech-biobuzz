@@ -814,7 +814,7 @@ public class Subsystem_Test extends OpMode {
 
             telemetry.addLine("\n--- FLOWER WEDGE LIFT ---");
             if (wedge != null) {
-                telemetry.addData("Lift Mode", wedge.getLocalizationMode());
+//                telemetry.addData("Lift Mode", wedge.getLocalizationMode());
                 telemetry.addData("Lift Current Pos", wedge.getLiftPosition());
                 telemetry.addData("Lift Target Pos", wedge.getTargetPosition());
                 telemetry.addData("Lift Bottom Limit", wedge.isBottomLimitPressed());
