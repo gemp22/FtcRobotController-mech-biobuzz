@@ -195,11 +195,12 @@ public class PIDController {
         double f = kF * Math.signum(error);
 
         double output = p + i + d + f;
-//        System.out.printf(Locale.US, "ALEJANDRO output (before clip):%.3f p:%.3f i:%.3f d:%.3f f:%.3f err:%.3f target:%.3f current:%.3f %n",
-//                output,
-//                p,
-//                i,d,f,error,target,current);
-       return Range.clip(output, (target >= 0) ? 0.0 : -1.0, (target >= 0) ? 1.0 : 0.0);
+        System.out.printf(Locale.US, "ALEJANDRO output (before clip):%.3f p:%.3f i:%.3f d:%.3f f:%.3f err:%.3f target:%.3f current:%.3f %n",
+                output,
+                p,
+                i,d,f,error,target,current);
+
+        return Range.clip(output, -1.0, 1.0);
     }
 
     /**

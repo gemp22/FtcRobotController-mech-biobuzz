@@ -701,8 +701,8 @@ public class Subsystem_Test extends OpMode {
         FlowerWedge wedge = intake.getWedgeController();
         if (wedge != null) {
             // Bypass limit switch and 0-tick boundary when holding Gamepad 2 Left Trigger or Left Bumper
-            boolean bypassLimits = (gamepad2.left_trigger > 0.3) || gamepad2.left_bumper;
-            wedge.setLimitBypass(bypassLimits);
+//            boolean bypassLimits = (gamepad2.left_trigger > 0.3) || gamepad2.left_bumper;
+//            wedge.setLimitBypass(bypassLimits);
 
             double wedgeJoystick = -gamepad2.left_stick_y;
             wedge.setPower(wedgeJoystick);
@@ -756,7 +756,6 @@ public class Subsystem_Test extends OpMode {
             if (shooter != null) {
                 shooter.addDebugTelemetry(telemetry);
             }
-
 
             boolean plotActive = intake.isDebugEnabled() || (shooter != null && shooter.isDebugEnabled());
             telemetry.addData("UDP Debug Plotter", plotActive ? "ACTIVE (192.168.43.100:7778)" : "OFF");

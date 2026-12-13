@@ -32,7 +32,7 @@ public class FlowerWedge {
     private TouchSensor topLimitSwitch;
 
     // --- Localization Configuration ---
-    private LocalizationMode localizationMode;
+//    private LocalizationMode localizationMode;
 
     // --- PID Position Controller ---
     private final PIDController pidController = new PIDController(0.00011, 0.0000, 0.000004, 0.0);
@@ -49,8 +49,8 @@ public class FlowerWedge {
     private int targetPosition = 0;
     private boolean isManualMode = true;
     private double manualPower = 0.0;
-    private int estimatedPosition = MIN_HEIGHT;
-    private boolean isLimitBypassEnabled = false;
+//    private int estimatedPosition = MIN_HEIGHT;
+//    private boolean isLimitBypassEnabled = false;
     private boolean isServoInverted = false;
     private boolean isEncoderInverted = false;
     private int encoderOffset = 0;
@@ -65,13 +65,13 @@ public class FlowerWedge {
         this.bottomLimitSwitch = bottomLimitSwitch;
         this.topLimitSwitch = topLimitSwitch;
 
-        if (liftEncoder != null && (bottomLimitSwitch != null || topLimitSwitch != null)) {
-            this.localizationMode = LocalizationMode.BOTH;
-        } else if (liftEncoder != null) {
-            this.localizationMode = LocalizationMode.ENCODER;
-        } else {
-            this.localizationMode = LocalizationMode.LIMIT_SWITCHES;
-        }
+//        if (liftEncoder != null && (bottomLimitSwitch != null || topLimitSwitch != null)) {
+//            this.localizationMode = LocalizationMode.BOTH;
+//        } else if (liftEncoder != null) {
+//            this.localizationMode = LocalizationMode.ENCODER;
+//        } else {
+//            this.localizationMode = LocalizationMode.LIMIT_SWITCHES;
+//        }
 
         initHardware();
     }
@@ -88,7 +88,7 @@ public class FlowerWedge {
      */
     public FlowerWedge(CRServo liftServo, TouchSensor bottomLimitSwitch, TouchSensor topLimitSwitch) {
         this(liftServo, null, bottomLimitSwitch, topLimitSwitch);
-        this.localizationMode = LocalizationMode.LIMIT_SWITCHES;
+//        this.localizationMode = LocalizationMode.LIMIT_SWITCHES;
     }
 
     /**
@@ -96,7 +96,7 @@ public class FlowerWedge {
      */
     public FlowerWedge(CRServo liftServo, DcMotorEx liftEncoder) {
         this(liftServo, liftEncoder, null, null);
-        this.localizationMode = LocalizationMode.ENCODER;
+//        this.localizationMode = LocalizationMode.ENCODER;
     }
 
     /**
@@ -115,13 +115,13 @@ public class FlowerWedge {
         pidController.setTolerance(TOLERANCE);
     }
 
-    public void setLocalizationMode(LocalizationMode mode) {
-        this.localizationMode = mode;
-    }
+//    public void setLocalizationMode(LocalizationMode mode) {
+//        this.localizationMode = mode;
+//    }
 
-    public LocalizationMode getLocalizationMode() {
-        return localizationMode;
-    }
+//    public LocalizationMode getLocalizationMode() {
+//        return localizationMode;
+//    }
 
     public void setTargetPosition(int target) {
         int boundedTarget = Range.clip(target, MIN_HEIGHT, MAX_HEIGHT);
@@ -173,13 +173,13 @@ public class FlowerWedge {
     public double getkD() { return pidController.getD(); }
     public double getkF() { return pidController.getF(); }
 
-    public void setLimitBypass(boolean bypass) {
-        this.isLimitBypassEnabled = bypass;
-    }
+//    public void setLimitBypass(boolean bypass) {
+//        this.isLimitBypassEnabled = bypass;
+//    }
 
-    public boolean isLimitBypassEnabled() {
-        return isLimitBypassEnabled;
-    }
+//    public boolean isLimitBypassEnabled() {
+//        return isLimitBypassEnabled;
+//    }
 
     public void setServoInverted(boolean inverted) {
         this.isServoInverted = inverted;
@@ -217,24 +217,24 @@ public class FlowerWedge {
     }
 
     public int getLiftPosition() {
-        if ((localizationMode == LocalizationMode.ENCODER || localizationMode == LocalizationMode.BOTH) && liftEncoder != null) {
+//        if ((localizationMode == LocalizationMode.ENCODER || localizationMode == LocalizationMode.BOTH) && liftEncoder != null) {
             int delta = liftEncoder.getCurrentPosition() - encoderOffset;
             return isEncoderInverted ? -delta : delta;
-        }
-        if (isBottomLimitPressed()) {
-            estimatedPosition = BOTTOM_LIMIT_POSITION;
-        } else if (isTopLimitPressed()) {
-            estimatedPosition = MAX_HEIGHT;
-        }
-        return estimatedPosition;
+//        }
+//        if (isBottomLimitPressed()) {
+//            estimatedPosition = BOTTOM_LIMIT_POSITION;
+//        } else if (isTopLimitPressed()) {
+//            estimatedPosition = MAX_HEIGHT;
+//        }
+//        return estimatedPosition;
     }
 
     public void resetEncoders() {
-        if (liftEncoder != null) {
+//        if (liftEncoder != null) {
             int currentRaw = liftEncoder.getCurrentPosition();
             encoderOffset = isEncoderInverted ? (currentRaw + BOTTOM_LIMIT_POSITION) : (currentRaw - BOTTOM_LIMIT_POSITION);
-        }
-        estimatedPosition = BOTTOM_LIMIT_POSITION;
+//        }
+//        estimatedPosition = BOTTOM_LIMIT_POSITION;
         pidController.reset();
     }
 
@@ -250,11 +250,11 @@ public class FlowerWedge {
         // Edge detection: calibrate encoder to 500 ticks ONLY ONCE on the rising edge when bottom limit switch is first pressed
         if (bottomPressed && !wasBottomLimitPressed) {
             resetEncoders();
-            estimatedPosition = BOTTOM_LIMIT_POSITION;
-        } else if (bottomPressed) {
-            estimatedPosition = BOTTOM_LIMIT_POSITION;
-        } else if (isTopLimitPressed()) {
-            estimatedPosition = MAX_HEIGHT;
+//            estimatedPosition = BOTTOM_LIMIT_POSITION;
+//        } else if (bottomPressed) {
+//            estimatedPosition = BOTTOM_LIMIT_POSITION;
+//        } else if (isTopLimitPressed()) {
+//            estimatedPosition = MAX_HEIGHT;
         }
 
         wasBottomLimitPressed = bottomPressed;
@@ -265,19 +265,19 @@ public class FlowerWedge {
         }
 
         // --- AUTOMATIC PID POSITION CONTROL MODE ---
-        double motorPower = 0.0;
-        if (localizationMode == LocalizationMode.LIMIT_SWITCHES && liftEncoder == null) {
-            int error = targetPosition - currentPos;
-            if (targetPosition <= MIN_HEIGHT + TOLERANCE) {
-                motorPower = isBottomLimitPressed() ? 0.0 : -LIFT_SPEED;
-            } else if (targetPosition >= MAX_HEIGHT - TOLERANCE) {
-                motorPower = isTopLimitPressed() ? 0.0 : LIFT_SPEED;
-            } else if (Math.abs(error) > TOLERANCE) {
-                motorPower = (error > 0) ? LIFT_SPEED : -LIFT_SPEED;
-            }
-        } else {
-            motorPower = pidController.calculate(currentPos, targetPosition);
-        }
+//        double motorPower = 0.0;
+//        if (localizationMode == LocalizationMode.LIMIT_SWITCHES && liftEncoder == null) {
+//            int error = targetPosition - currentPos;
+//            if (targetPosition <= MIN_HEIGHT + TOLERANCE) {
+//                motorPower = isBottomLimitPressed() ? 0.0 : -LIFT_SPEED;
+//            } else if (targetPosition >= MAX_HEIGHT - TOLERANCE) {
+//                motorPower = isTopLimitPressed() ? 0.0 : LIFT_SPEED;
+//            } else if (Math.abs(error) > TOLERANCE) {
+//                motorPower = (error > 0) ? LIFT_SPEED : -LIFT_SPEED;
+//            }
+//        } else {
+          double motorPower = pidController.calculate(currentPos, targetPosition);
+//        }
 
         applyPower(motorPower, currentPos);
     }
@@ -285,7 +285,7 @@ public class FlowerWedge {
     private void applyPower(double power, int currentPos) {
         double safePower = power;
 
-        if (!isLimitBypassEnabled) {
+//        if (!isLimitBypassEnabled) {
             if (isBottomLimitPressed() && safePower < 0) {
                 safePower = 0;
             }
@@ -294,24 +294,24 @@ public class FlowerWedge {
                 safePower = 0;
             }
 
-            if (localizationMode != LocalizationMode.LIMIT_SWITCHES && liftEncoder != null) {
+//            if (localizationMode != LocalizationMode.LIMIT_SWITCHES && liftEncoder != null) {
 //                if (currentPos >= MAX_HEIGHT && safePower > 0) safePower = 0;
 //                if (currentPos <= MIN_HEIGHT && safePower < 0) safePower = 0;
-            }
-        }
+//            }
+//        }
 
         if (liftServo != null) {
             liftServo.setPower(safePower);
         }
 
-        if (liftEncoder == null && safePower != 0) {
-            if (safePower > 0 && estimatedPosition < MAX_HEIGHT) {
-                estimatedPosition += 15;
-            } else if (safePower < 0 && estimatedPosition > MIN_HEIGHT) {
-                estimatedPosition -= 15;
-            }
-            estimatedPosition = Range.clip(estimatedPosition, MIN_HEIGHT, MAX_HEIGHT);
-        }
+//        if (liftEncoder == null && safePower != 0) {
+//            if (safePower > 0 && estimatedPosition < MAX_HEIGHT) {
+//                estimatedPosition += 15;
+//            } else if (safePower < 0 && estimatedPosition > MIN_HEIGHT) {
+//                estimatedPosition -= 15;
+//            }
+//            estimatedPosition = Range.clip(estimatedPosition, MIN_HEIGHT, MAX_HEIGHT);
+//        }
     }
 
     public boolean atTarget() {
@@ -325,9 +325,9 @@ public class FlowerWedge {
     }
 
     public void addTelemetry(Telemetry telemetry) {
-        telemetry.addData("Lift Mode", localizationMode);
+//        telemetry.addData("Lift Mode", localizationMode);
         telemetry.addData("Lift Manual Mode", isManualMode);
-        telemetry.addData("Lift Limit Bypass", isLimitBypassEnabled ? "BYPASSED (OVERRIDE)" : "ACTIVE (PROTECTED)");
+//        telemetry.addData("Lift Limit Bypass", isLimitBypassEnabled ? "BYPASSED (OVERRIDE)" : "ACTIVE (PROTECTED)");
         telemetry.addData("Lift Encoder Sensor", liftEncoder != null ? "FOUND (" + liftEncoder.getDeviceName() + ")" : "NULL / NOT FOUND");
         telemetry.addData("Lift Raw Encoder Ticks", getRawEncoderPosition());
         telemetry.addData("Lift Offset Ticks", encoderOffset);
