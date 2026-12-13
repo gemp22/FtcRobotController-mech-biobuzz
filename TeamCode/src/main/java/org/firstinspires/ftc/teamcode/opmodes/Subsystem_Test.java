@@ -45,6 +45,11 @@ public class Subsystem_Test extends OpMode {
     private static final double D_INCREMENT = 0.0001;
     private static final double F_INCREMENT = 0.01;
 
+    private static final double P_INCREMENT_INTERNAL = 0.5;
+    private static final double I_INCREMENT_INTERNAL = 0.2;
+    private static final double D_INCREMENT_INTERNAL = 0.1;
+    private static final double F_INCREMENT_INTERNAL = 0.1;
+
     private static final double WEDGE_P_INCREMENT = 0.00001;
     private static final double WEDGE_I_INCREMENT = 0.0001;
     private static final double WEDGE_D_INCREMENT = 0.000001;
@@ -159,8 +164,8 @@ public class Subsystem_Test extends OpMode {
 
         drivetrain = new Drivetrain(robot);
         intake = new Intake(robot);
-        shooter = new Shooter(robot, intake);
         turret = new Turret(robot);
+        shooter = new Shooter(robot, intake, turret);
 
         try {
             aprilTagProcessor = new AprilTagProcessor.Builder().build();
@@ -527,36 +532,36 @@ public class Subsystem_Test extends OpMode {
             if (gamepad2.yWasPressed()) turret.incrementF(TURRET_F_INCREMENT);
             if (gamepad2.xWasPressed()) turret.incrementF(-TURRET_F_INCREMENT);
         } else if ((activeMotorIndex == 0 && intake != null && intake.getIntakeControlMode() == Intake.ControlMode.PID)) {
-            if (gamepad2.dpadUpWasPressed()) intake.incrementP(P_INCREMENT, activeMotorIndex);
-            if (gamepad2.dpadDownWasPressed()) intake.incrementP(-P_INCREMENT, activeMotorIndex);
-            if (gamepad2.dpadRightWasPressed()) intake.incrementI(I_INCREMENT, activeMotorIndex);
-            if (gamepad2.dpadLeftWasPressed()) intake.incrementI(-I_INCREMENT, activeMotorIndex);
+            if (gamepad2.dpadUpWasPressed()) intake.incrementP(P_INCREMENT_INTERNAL, activeMotorIndex);
+            if (gamepad2.dpadDownWasPressed()) intake.incrementP(-P_INCREMENT_INTERNAL, activeMotorIndex);
+            if (gamepad2.dpadRightWasPressed()) intake.incrementI(I_INCREMENT_INTERNAL, activeMotorIndex);
+            if (gamepad2.dpadLeftWasPressed()) intake.incrementI(-I_INCREMENT_INTERNAL, activeMotorIndex);
 
-            if (gamepad2.bWasPressed()) intake.incrementD(D_INCREMENT, activeMotorIndex);
-            if (gamepad2.aWasPressed()) intake.incrementD(-D_INCREMENT, activeMotorIndex);
-            if (gamepad2.yWasPressed()) intake.incrementF(F_INCREMENT, activeMotorIndex);
-            if (gamepad2.xWasPressed()) intake.incrementF(-F_INCREMENT, activeMotorIndex);
+            if (gamepad2.bWasPressed()) intake.incrementD(D_INCREMENT_INTERNAL, activeMotorIndex);
+            if (gamepad2.aWasPressed()) intake.incrementD(-D_INCREMENT_INTERNAL, activeMotorIndex);
+            if (gamepad2.yWasPressed()) intake.incrementF(F_INCREMENT_INTERNAL, activeMotorIndex);
+            if (gamepad2.xWasPressed()) intake.incrementF(-F_INCREMENT_INTERNAL, activeMotorIndex);
         } else if (activeMotorIndex == 1 && intake != null && intake.getFeederControlMode() == Intake.ControlMode.PID) {
-            if (gamepad2.dpadUpWasPressed()) intake.incrementP(P_INCREMENT, activeMotorIndex);
-            if (gamepad2.dpadDownWasPressed()) intake.incrementP(-P_INCREMENT, activeMotorIndex);
-            if (gamepad2.dpadRightWasPressed()) intake.incrementI(I_INCREMENT, activeMotorIndex);
-            if (gamepad2.dpadLeftWasPressed()) intake.incrementI(-I_INCREMENT, activeMotorIndex);
+            if (gamepad2.dpadUpWasPressed()) intake.incrementP(P_INCREMENT_INTERNAL, activeMotorIndex);
+            if (gamepad2.dpadDownWasPressed()) intake.incrementP(-P_INCREMENT_INTERNAL, activeMotorIndex);
+            if (gamepad2.dpadRightWasPressed()) intake.incrementI(I_INCREMENT_INTERNAL, activeMotorIndex);
+            if (gamepad2.dpadLeftWasPressed()) intake.incrementI(-I_INCREMENT_INTERNAL, activeMotorIndex);
 
-            if (gamepad2.bWasPressed()) intake.incrementD(D_INCREMENT, activeMotorIndex);
-            if (gamepad2.aWasPressed()) intake.incrementD(-D_INCREMENT, activeMotorIndex);
-            if (gamepad2.yWasPressed()) intake.incrementF(F_INCREMENT, activeMotorIndex);
-            if (gamepad2.xWasPressed()) intake.incrementF(-F_INCREMENT, activeMotorIndex);
+            if (gamepad2.bWasPressed()) intake.incrementD(D_INCREMENT_INTERNAL, activeMotorIndex);
+            if (gamepad2.aWasPressed()) intake.incrementD(-D_INCREMENT_INTERNAL, activeMotorIndex);
+            if (gamepad2.yWasPressed()) intake.incrementF(F_INCREMENT_INTERNAL, activeMotorIndex);
+            if (gamepad2.xWasPressed()) intake.incrementF(-F_INCREMENT_INTERNAL, activeMotorIndex);
         }
         else if (shooter != null && shooter.getControlMode() == Shooter.ControlMode.PID) {
-            if (gamepad2.dpadUpWasPressed()) shooter.incrementP(P_INCREMENT, activeMotorIndex);
-            if (gamepad2.dpadDownWasPressed()) shooter.incrementP(-P_INCREMENT, activeMotorIndex);
-            if (gamepad2.dpadRightWasPressed()) shooter.incrementI(I_INCREMENT, activeMotorIndex);
-            if (gamepad2.dpadLeftWasPressed()) shooter.incrementI(-I_INCREMENT, activeMotorIndex);
+            if (gamepad2.dpadUpWasPressed()) shooter.incrementP(P_INCREMENT_INTERNAL, activeMotorIndex);
+            if (gamepad2.dpadDownWasPressed()) shooter.incrementP(-P_INCREMENT_INTERNAL, activeMotorIndex);
+            if (gamepad2.dpadRightWasPressed()) shooter.incrementI(I_INCREMENT_INTERNAL, activeMotorIndex);
+            if (gamepad2.dpadLeftWasPressed()) shooter.incrementI(-I_INCREMENT_INTERNAL, activeMotorIndex);
 
-            if (gamepad2.bWasPressed()) shooter.incrementD(D_INCREMENT, activeMotorIndex);
-            if (gamepad2.aWasPressed()) shooter.incrementD(-D_INCREMENT, activeMotorIndex);
-            if (gamepad2.yWasPressed()) shooter.incrementF(F_INCREMENT, activeMotorIndex);
-            if (gamepad2.xWasPressed()) shooter.incrementF(-F_INCREMENT, activeMotorIndex);
+            if (gamepad2.bWasPressed()) shooter.incrementD(D_INCREMENT_INTERNAL, activeMotorIndex);
+            if (gamepad2.aWasPressed()) shooter.incrementD(-D_INCREMENT_INTERNAL, activeMotorIndex);
+            if (gamepad2.yWasPressed()) shooter.incrementF(F_INCREMENT_INTERNAL, activeMotorIndex);
+            if (gamepad2.xWasPressed()) shooter.incrementF(-F_INCREMENT_INTERNAL, activeMotorIndex);
         }
     }
 
@@ -795,7 +800,7 @@ public class Subsystem_Test extends OpMode {
             telemetry.addData("Intake Deploy Preset", intake.getIntakePosition());
             if (shooter != null) {
                 telemetry.addData("Hood Servo Position", "%.5f", shooter.getHoodPosition());
-                telemetry.addData("Expected Hood Servo Position", "%.5f", shooter.getExpectedhoodPostion());
+                telemetry.addData("Target Hood Servo Position", "%.5f", shooter.getTargetHoodPosition());
             }
             telemetry.addData("Drivetrain Active", isDrivetrainEnabled);
 
@@ -1294,7 +1299,7 @@ public class Subsystem_Test extends OpMode {
         telemetry.addData("Hood Servo Device", (robot.hoodServo != null) ? "CONNECTED" : "NOT FOUND (NULL)");
         telemetry.addData("Commanded Target Pos", String.format(Locale.US, "%.3f", hoodTestPosition));
         telemetry.addData("Actual Servo Pos", String.format(Locale.US, "%.3f", shooter.getHoodPosition()));
-        telemetry.addData("Expected Servo Pos", String.format(Locale.US, "%.3f", shooter.getExpectedhoodPostion()));
+        telemetry.addData("Target Servo Pos", String.format(Locale.US, "%.3f", shooter.getTargetHoodPosition()));
         telemetry.addData("Step Size Mode", "%s (Step: %.2f)", isHoodFineStep ? "FINE" : "COARSE", hoodStepSize);
         telemetry.addData("Ballistics Presets", "CLOSE: 0.50 | MID: 0.44 | FAR: 0.38");
         telemetry.addData("Drivetrain Active", isDrivetrainEnabled);

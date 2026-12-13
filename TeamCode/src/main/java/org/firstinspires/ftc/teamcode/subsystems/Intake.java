@@ -93,7 +93,7 @@ public class Intake {
     // --- STATE VARIABLES ---
 
     // Subsystem states
-    private ControlMode feederControlMode = ControlMode.POWER;
+    private ControlMode feederControlMode = ControlMode.PID;
     private ControlMode intakeControlMode = ControlMode.POWER;
     private IntakePosition currentIntakePosition = IntakePosition.UP;
     private FeederState currentFeederState = FeederState.OFF;
@@ -104,7 +104,7 @@ public class Intake {
     private double previousIntakePosition = 0.0;
     private double intakePower = 0.0;
     private double feederPower = 0.2;
-    private double shootingFeederPower = 0.25;
+    private double shootingTargetRPM = 1200.0;
     private double intakeTargetRPM = 0.0;
     private double feederTargetRPM = 1200.0;
     public double manualPower = 0;
@@ -139,12 +139,14 @@ public class Intake {
             this.intakeMotor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
             this.intakeMotor.setDirection(DcMotor.Direction.REVERSE);
             this.intakeMotor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
+
         }
 
         if (this.feederMotor != null) {
             this.feederMotor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
             this.feederMotor.setDirection(DcMotor.Direction.REVERSE);
             this.feederMotor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
+            this.feederMotor.setVelocityPIDFCoefficients(10.0, 3.6, 0.02, 2.3);
         }
 
         if (this.beam1 != null) beam1.setMode(DigitalChannel.Mode.INPUT);
@@ -190,23 +192,22 @@ public class Intake {
                         }
                     }
                 } else {
-                    double shootingTargetRPM = shootingFeederPower * MAX_TARGET_RPM;
                     double targetTicksPerSecond = (shootingTargetRPM * TICKS_PER_REVOLUTION) / 60.0;
                     feederMotor.setVelocity(targetTicksPerSecond);
                 }
             }
         } else {
-            if (feederMotor != null) {
-                if (!shooting) {
-                    if (beamBroken()) {
-                        feederMotor.setPower(0);
-                    } else {
-                        feederMotor.setPower(feederPower);
-                    }
-                } else {
-                    feederMotor.setPower(shootingFeederPower);
-                }
-            }
+//            if (feederMotor != null) {
+//                if (!shooting) {
+//                    if (beamBroken()) {
+//                        feederMotor.setPower(0);
+//                    } else {
+//                        feederMotor.setPower(feederPower);
+//                    }
+//                } else {
+//                    feederMotor.setPower(shootingFeederPower);
+//                }
+//            }
         }
 
         intakeCamera.update();
@@ -541,15 +542,9 @@ public void toggleIntakeControlMode() {
         return feederPower;
     }
 
-    /**
-     * Sets active power for the internal feeder motor when shooting.
-     */
-    public void setShootingFeederPower(double power) {
-        shootingFeederPower = Range.clip(power, -1.0, 1.0);
-    }
 
     public double getShootingFeederPower() {
-        return shootingFeederPower;
+        return shootingTargetRPM;
     }
 
     /**

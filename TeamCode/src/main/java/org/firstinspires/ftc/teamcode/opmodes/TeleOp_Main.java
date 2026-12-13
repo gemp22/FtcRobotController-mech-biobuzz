@@ -79,8 +79,8 @@ public class TeleOp_Main extends OpMode {
         // Subsystems initialization
         drivetrain = new Drivetrain(robot);
         intake = new Intake(robot);
-        shooter = new Shooter(robot, intake);
         turret = new Turret(robot);
+        shooter = new Shooter(robot, intake, turret);
         scheduler = new CommandScheduler(drivetrain, intake);
 
         scheduler.setTeleOpMode(true);

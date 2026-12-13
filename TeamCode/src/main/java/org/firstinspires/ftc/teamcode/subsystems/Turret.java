@@ -432,6 +432,10 @@ public class Turret {
         return 0;
     }
 
+    public double getTurretAngleDeg() {
+        return getTurretPosition() / TICKS_PER_DEGREE;
+    }
+
     public void resetEncoders() {
         if (turretEncoder != null) {
             encoderOffset = turretEncoder.getCurrentPosition();

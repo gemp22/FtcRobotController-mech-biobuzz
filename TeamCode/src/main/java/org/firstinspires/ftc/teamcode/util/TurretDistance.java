@@ -20,11 +20,11 @@ package org.firstinspires.ftc.teamcode.util;
 public final class TurretDistance {
 
     /** Turret radius. */
-    public static final double RADIUS = 100.0;
+    public static final double RADIUS = 52.5;
 
     /** Fixed point, relative to the turret centre (same units as RADIUS). Must be inside the circle. */
-    public static final double POINT_X = 40.0;
-    public static final double POINT_Y = 20.0;
+    public static final double POINT_X = 0;
+    public static final double POINT_Y = -16.94; // Do not ask me, but it should be negative Y so at 0 degrees the normalized is 1 as expected
 
     // Precomputed terms so each call is one cos + one sqrt.
     private static final double POINT_DIST = Math.hypot(POINT_X, POINT_Y);

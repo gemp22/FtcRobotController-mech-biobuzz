@@ -1,16 +1,31 @@
 package org.firstinspires.ftc.teamcode.util;
 
-import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotor;
+import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
-import org.firstinspires.ftc.robotcore.external.navigation.CurrentUnit; // Added for getting current
-import org.firstinspires.ftc.teamcode.util.UdpClientPlot;
-
+import com.qualcomm.robotcore.hardware.PIDFCoefficients;
 import com.qualcomm.robotcore.util.ElapsedTime;
-import com.qualcomm.robotcore.util.Range;
+
 import java.util.Locale;
 
+/**
+ * Velocity Flywheel Controller utilizing FTC internal hardware PIDF control (DcMotorEx.setVelocity).
+ */
 public class FlyWheel {
+
+    /**
+     * Enumeration representing FlyWheel control mode (MANUAL open-loop vs PID closed-loop velocity).
+     */
+    public enum ControlMode {
+        MANUAL,
+        PID
+    }
+
+    public enum FlyWheelNum {
+        ONE,
+        TWO
+    }
+
     // --- DEBUGGING ---
     public boolean isDebugEnabled = false;
     private UdpClientPlot plotClient;
@@ -18,39 +33,25 @@ public class FlyWheel {
     private int plotClientPort = 7778;
 
     // --- Constants ---
-    public static double TICKS_PER_REVOLUTION = 28.0; // **MUST BE SET FOR YOUR MOTOR**
+    public static double TICKS_PER_REVOLUTION = 28.0; // Shooter motors
 
-    // Default PIDF Coefficients
-//    private static final double DEFAULT_KP = 0.03000;
-    private static final double DEFAULT_KP = 0.00600;
+    // Default internal PIDF Coefficients for Flywheels
+    private static final double DEFAULT_KP = 20.0;
+    private static final double DEFAULT_KI = 3.0;
+    private static final double DEFAULT_KD = 10.0;
+    private static final double DEFAULT_KF = 1.1;
 
-    //    private static final double DEFAULT_KI = 0.00400;
-    private static final double DEFAULT_KI = 0.00000;
-    //    private static final double DEFAULT_KD = 0.00000;
-    private static final double DEFAULT_KD = 0.00000;
-    //    private static final double DEFAULT_KF = 0.0;
-    private static final double DEFAULT_KF = 0.2;
-
-    // PIDF Coefficients
+    // PIDF Coefficients cache
     private double kP, kI, kD, kF;
 
     // --- Hardware ---
     private final DcMotorEx motor;
 
-
-    // --- PID Control Variables ---
+    // --- Control State ---
+    private ControlMode controlMode = ControlMode.PID;
     private double targetRPM = 0.0;
     private double targetTicksPerSecond = 0.0;
-    private double lastError = 0.0;
-    private double integralSum = 0.0;
     private final ElapsedTime pidTimer = new ElapsedTime();
-
-    private static final double MAX_INTEGRAL_SUM = 250;
-    private static final double INTEGRAL_RESET_THRESHOLD_RPM = 50;
-    public enum FlyWheelNum {
-        ONE,
-        TWO
-    }
     private FlyWheelNum flyWheelNumber;
 
     /**
@@ -65,188 +66,179 @@ public class FlyWheel {
      */
     public FlyWheel(DcMotorEx motor, double kP, double kI, double kD, double kF, FlyWheelNum number) {
         this.motor = motor;
-        setPIDFCoefficients(kP, kI, kD, kF);
         this.flyWheelNumber = number;
-        // Configure motors
-        this.motor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
-        this.motor.setDirection((number == FlyWheelNum.ONE) ? DcMotorSimple.Direction.FORWARD : DcMotorSimple.Direction.REVERSE);
-//        this.motor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
-        this.motor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
-//        this.motor2.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
 
+        if (this.motor != null) {
+            this.motor.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
+            this.motor.setDirection((number == FlyWheelNum.ONE) ? DcMotorSimple.Direction.FORWARD : DcMotorSimple.Direction.REVERSE);
+            this.motor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
+            setPIDFCoefficients(kP, kI, kD, kF);
+        }
 
         pidTimer.reset();
     }
 
+    // --- CONTROL MODE CONTROL ---
+
+    public void setControlMode(ControlMode mode) {
+        if (this.controlMode != mode) {
+            this.controlMode = mode;
+            if (motor != null) {
+                if (mode == ControlMode.PID) {
+                    motor.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
+                } else {
+                    motor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
+                    motor.setPower(0);
+                }
+            }
+        }
+    }
+
+    public ControlMode getControlMode() {
+        return controlMode;
+    }
+
     /**
      * Enables or disables the UDP plot client for debugging.
-     * Can be called at any time.
-     * @param enable True to enable debugging, false to disable.
      */
     public void setDebug(boolean enable) {
         if (enable && !this.isDebugEnabled) {
-            // Turning debugging ON
             this.isDebugEnabled = true;
             if (plotClient == null) {
                 plotClient = new UdpClientPlot(plotClientHost, plotClientPort);
                 if (plotClient.isInitialized()) {
                     long initTime = System.currentTimeMillis();
-                    // Setup Left Y-Axis (Y1) for RPM
                     plotClient.sendYLimits(initTime, 6500, 0);
                     plotClient.sendYUnits(initTime + 1, "RPMs");
+                    plotClient.sendYLimits2(initTime + 2, 10.0, 0.0);
+                    plotClient.sendYUnits2(initTime + 3, "Amps");
 
-                    // *** NEW: Setup Right Y-Axis (Y2) for Current in Amps ***
-                    plotClient.sendYLimits2(initTime + 2, 10.0, 0.0); // Set Y2 axis from 0 to 2 Amps
-                    plotClient.sendYUnits2(initTime + 3, "Amps");    // Set Y2 axis label
+                    if (flyWheelNumber == FlyWheelNum.ONE) {
+                        plotClient.sendSeriesNameLine(initTime + 4, "Target RPM ONE", 1);
+                        plotClient.sendSeriesNameLine(initTime + 5, "Current RPM ONE", 2);
+                    } else {
+                        plotClient.sendSeriesNameLine(initTime + 4, "Target RPM TWO", 3);
+                        plotClient.sendSeriesNameLine(initTime + 5, "Current RPM TWO", 4);
+                    }
 
-                    // Left Y-Axis Series
-                    plotClient.sendSeriesNameLine(initTime + 4, "Target RPM ONE", 1);
-                    plotClient.sendSeriesNameLine(initTime + 5, "Current RPM ONE", 2);
-
-
-                    plotClient.sendSeriesNameLine(initTime + 4, "Target RPM TWO", 3);
-                    plotClient.sendSeriesNameLine(initTime + 5, "Current RPM TWO", 4);
-
-                    // Right Y-Axis Series
-//                    plotClient.sendSeriesNameLine2(initTime + 6, "Motor 1 Amps", 3);
-//                    plotClient.sendSeriesNameLine2(initTime + 7, "Motor 2 Amps", 4);
-
-                    plotClient.sendKeyValue(initTime + 4, "TICKS_PER_REV" + flyWheelNumber, String.format(Locale.US, "%.2f", TICKS_PER_REVOLUTION));
-                    // *** NEW: Add a marker to show when debug was enabled ***
-                    plotClient.sendTextMarker(initTime + 5, "FlyWheel Debug Enabled", "top");
+                    plotClient.sendKeyValue(initTime + 6, "TICKS_PER_REV" + flyWheelNumber, String.format(Locale.US, "%.2f", TICKS_PER_REVOLUTION));
+                    plotClient.sendTextMarker(initTime + 7, "FlyWheel Debug Enabled", "top");
                 }
             }
         } else if (!enable && this.isDebugEnabled) {
-            // Turning debugging OFF
             this.isDebugEnabled = false;
-            close(); // Close the client when disabling
+            close();
         }
     }
 
     /**
-     * Sets the PIDF coefficients for the flywheel controller.
+     * Sets the internal hardware velocity PIDF coefficients for the flywheel motor.
      */
     public void setPIDFCoefficients(double kP, double kI, double kD, double kF) {
-        boolean changed = false;
-        if (Math.abs(this.kP - kP) > 1e-9) { this.kP = kP; changed = true; }
-        if (Math.abs(this.kI - kI) > 1e-9) { this.kI = kI; changed = true; }
-        if (Math.abs(this.kD - kD) > 1e-9) { this.kD = kD; changed = true; }
-        if (Math.abs(this.kF - kF) > 1e-9) { this.kF = kF; changed = true; }
+        this.kP = kP;
+        this.kI = kI;
+        this.kD = kD;
+        this.kF = kF;
 
-        if (changed) {
-            this.integralSum = 0;
-            this.lastError = 0;
-            this.pidTimer.reset();
+        if (motor != null) {
+            motor.setVelocityPIDFCoefficients(kP, kI, kD, kF);
+        }
 
-            if (isDebugEnabled && plotClient != null) {
-                long time = System.currentTimeMillis();
-                plotClient.sendKeyValue(time, "PID_P" + flyWheelNumber, String.format(Locale.US, "%.5f", this.kP));
-                plotClient.sendKeyValue(time, "PID_I" + flyWheelNumber, String.format(Locale.US, "%.5f", this.kI));
-                plotClient.sendKeyValue(time, "PID_D" + flyWheelNumber, String.format(Locale.US, "%.5f", this.kD));
-                plotClient.sendKeyValue(time, "PID_F" + flyWheelNumber, String.format(Locale.US, "%.5f", this.kF));
-            }
+        if (isDebugEnabled && plotClient != null) {
+            long time = System.currentTimeMillis();
+            plotClient.sendKeyValue(time, "PID_P" + flyWheelNumber, String.format(Locale.US, "%.5f", this.kP));
+            plotClient.sendKeyValue(time, "PID_I" + flyWheelNumber, String.format(Locale.US, "%.5f", this.kI));
+            plotClient.sendKeyValue(time, "PID_D" + flyWheelNumber, String.format(Locale.US, "%.5f", this.kD));
+            plotClient.sendKeyValue(time, "PID_F" + flyWheelNumber, String.format(Locale.US, "%.5f", this.kF));
         }
     }
 
-    public void incrementP(double increment) {setPIDFCoefficients(kP + increment, kI, kD, kF);}
-    public void incrementI(double increment) {setPIDFCoefficients(kP, kI + increment, kD, kF);}
-    public void incrementD(double increment) {setPIDFCoefficients(kP, kI, kD + increment, kF);}
-    public void incrementF(double increment) {setPIDFCoefficients(kP, kI, kD, kF + increment);}
+    public void incrementP(double increment) { setPIDFCoefficients(getkP() + increment, getkI(), getkD(), getkF()); }
+    public void incrementI(double increment) { setPIDFCoefficients(getkP(), getkI() + increment, getkD(), getkF()); }
+    public void incrementD(double increment) { setPIDFCoefficients(getkP(), getkI(), getkD() + increment, getkF()); }
+    public void incrementF(double increment) { setPIDFCoefficients(getkP(), getkI(), getkD(), getkF() + increment); }
 
-    public void incrementRPM(double increment) {setRPM(targetRPM + increment);}
+    public void incrementRPM(double increment) { setRPM(targetRPM + increment); }
 
-    public double getkP() { return kP; }
-    public double getkI() { return kI; }
-    public double getkD() { return kD; }
-    public double getkF() { return kF; }
+    public double getkP() {
+        if (motor != null) {
+            PIDFCoefficients c = motor.getPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER);
+            if (c != null) return c.p;
+        }
+        return kP;
+    }
+
+    public double getkI() {
+        if (motor != null) {
+            PIDFCoefficients c = motor.getPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER);
+            if (c != null) return c.i;
+        }
+        return kI;
+    }
+
+    public double getkD() {
+        if (motor != null) {
+            PIDFCoefficients c = motor.getPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER);
+            if (c != null) return c.d;
+        }
+        return kD;
+    }
+
+    public double getkF() {
+        if (motor != null) {
+            PIDFCoefficients c = motor.getPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER);
+            if (c != null) return c.f;
+        }
+        return kF;
+    }
 
     public void reset() {
-        integralSum = 0;
-        lastError = 0;
         pidTimer.reset();
     }
 
     public void setRPM(double rpm) {
-        if (Math.abs(rpm - this.targetRPM) > INTEGRAL_RESET_THRESHOLD_RPM) {
-            reset();
-        }
         this.targetRPM = rpm;
-        this.targetTicksPerSecond = (rpm * TICKS_PER_REVOLUTION) / 60.0;
+        this.targetTicksPerSecond = (targetRPM * TICKS_PER_REVOLUTION) / 60.0;
         if (rpm == 0) {
-            motor.setPower(0);
-            integralSum = 0;
-            lastError = 0;
+            if (motor != null) motor.setPower(0);
+        } else {
+            setControlMode(ControlMode.PID);
         }
     }
 
     public void setPower(double power) {
-        motor.setPower(power);
+        setControlMode(ControlMode.MANUAL);
+        if (motor != null) {
+            motor.setPower(power);
+        }
     }
 
     public double getTargetRPM() {
         return this.targetRPM;
     }
+
     public double getCurrentRPM() {
+        if (motor == null) return 0.0;
         double currentTicksPerSecond = motor.getVelocity();
         return (currentTicksPerSecond * 60.0) / TICKS_PER_REVOLUTION;
     }
 
     /**
-     * Updates the flywheel motors to try and achieve the target RPM.
+     * Updates the flywheel motor using internal hardware PIDF velocity control when in PID mode.
      */
     public void update() {
-        if (targetRPM == 0) {
-            if (motor.getPower() != 0) {
-                motor.setPower(0);
-            }
+        if (motor == null) return;
 
-            if (isDebugEnabled && plotClient != null) {
-                long time = System.currentTimeMillis();
-                if (flyWheelNumber == FlyWheelNum.ONE) {
-                    plotClient.sendLineY(time, targetRPM, 1);
-                    plotClient.sendLineY(time, getCurrentRPM(), 2);
-                } else {
-                    plotClient.sendLineY(time, targetRPM, 3);
-                    plotClient.sendLineY(time, getCurrentRPM(), 4);
+        if (controlMode == ControlMode.PID) {
+            if (targetRPM == 0) {
+                if (motor.getPower() != 0) {
+                    motor.setPower(0);
                 }
-                plotClient.sendKeyValue(time, "motorPower" + flyWheelNumber, "0.00");
-                // *** NEW: Send zero current when stopped ***
-//                plotClient.sendLineY2(time, 0.0, 3); // Motor 1 current
-//                plotClient.sendLineY2(time, 0.0, 4); // Motor 2 current
+            } else {
+                targetTicksPerSecond = (targetRPM * TICKS_PER_REVOLUTION) / 60.0;
+                motor.setVelocity(targetTicksPerSecond);
             }
-
-            return;
         }
-
-        double currentVelocityTicksPerSecond = motor.getVelocity();
-        double error = targetTicksPerSecond - currentVelocityTicksPerSecond;
-        double deltaTime = pidTimer.seconds();
-        pidTimer.reset();
-
-        // Reset the integral sum if the error crosses zero.
-        // This prevents the "unwinding" process after an overshoot, allowing for much faster settling.
-        if (Math.signum(error) != Math.signum(lastError) && lastError != 0) {
-            integralSum = 0;
-//            if (isDebugEnabled && plotClient != null) {
-//                // Add a marker to the plot to visualize when the integral is reset
-//                plotClient.sendTextMarker(System.currentTimeMillis(), "Integral Reset", "bottom");
-//            }
-        }
-
-        double p = kP * error;
-        integralSum += error * deltaTime;
-        integralSum = Range.clip(integralSum, -MAX_INTEGRAL_SUM / kI, MAX_INTEGRAL_SUM / kI);
-        double i = kI * integralSum;
-        double derivative = (deltaTime > 0) ? (error - lastError) / deltaTime : 0;
-        double d = kD * derivative;
-        lastError = error;
-
-        double motorPower = p + i + d + kF;
-        double motorPowerBeforeClip = motorPower;
-        motorPower = Range.clip(motorPower, (targetRPM >= 0) ? 0.0 : -1.0, (targetRPM >= 0) ? 1.0 : 0.0);
-
-        motor.setPower(motorPower);
-
 
         if (isDebugEnabled && plotClient != null) {
             long time = System.currentTimeMillis();
@@ -257,28 +249,19 @@ public class FlyWheel {
                 plotClient.sendLineY(time, targetRPM, 3);
                 plotClient.sendLineY(time, getCurrentRPM(), 4);
             }
-            // *** NEW: Get and plot motor current on the right Y-axis (Y2) ***
-//            double motorAmps = motor.getCurrent(CurrentUnit.AMPS);
-//            plotClient.sendLineY2(time, motorAmps, 3); // Style 3 for Motor 1 Current
-            // Add current values to the key-value table for easy reading
-//            plotClient.sendKeyValue(time, "motor_Amps", String.format(Locale.US, "%.3f", motorAmps));
 
-
-
-            plotClient.sendKeyValue(time, "motorPower" + flyWheelNumber, String.format(Locale.US, "%.3f", motorPower));
-            plotClient.sendKeyValue(time, "motorPowerBeforeClip" + flyWheelNumber, String.format(Locale.US, "%.3f", motorPowerBeforeClip));
-            plotClient.sendKeyValue(time, "error" + flyWheelNumber, String.format(Locale.US, "%.3f", error));
-            plotClient.sendKeyValue(time, "p" + flyWheelNumber, String.format(Locale.US, "%.3f", p));
-            plotClient.sendKeyValue(time, "i" + flyWheelNumber, String.format(Locale.US, "%.3f", i));
-            plotClient.sendKeyValue(time, "d" + flyWheelNumber, String.format(Locale.US, "%.3f", d));
+            plotClient.sendKeyValue(time, "motorPower" + flyWheelNumber, String.format(Locale.US, "%.3f", motor.getPower()));
+            plotClient.sendKeyValue(time, "targetRPM" + flyWheelNumber, String.format(Locale.US, "%.0f", targetRPM));
+            plotClient.sendKeyValue(time, "currentRPM" + flyWheelNumber, String.format(Locale.US, "%.0f", getCurrentRPM()));
         }
     }
 
     /**
-     * Call this method to stop the flywheel and reset PID errors.
+     * Stops the flywheel motor.
      */
     public void stop() {
         setRPM(0);
+        if (motor != null) motor.setPower(0);
 
         if (isDebugEnabled && plotClient != null) {
             long time = System.currentTimeMillis();
@@ -290,9 +273,6 @@ public class FlyWheel {
                 plotClient.sendLineY(time, 0, 3);
                 plotClient.sendLineY(time, 0, 4);
             }
-            // *** NEW: Send zero current on stop ***
-//            plotClient.sendLineY2(time, 0.0, 3);
-//            plotClient.sendLineY2(time, 0.0, 4);
             plotClient.sendKeyValue(time, "motorPower" + flyWheelNumber, "0.00");
         }
     }
@@ -301,9 +281,6 @@ public class FlyWheel {
         return isDebugEnabled;
     }
 
-    /**
-     * Closes any open resources, like the UDP client.
-     */
     public void close() {
         if (plotClient != null) {
             plotClient.close();

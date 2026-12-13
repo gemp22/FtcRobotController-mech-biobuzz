@@ -1,0 +1,8 @@
+Tune Turret PID
+
+Alliance Selection for April tag Tracking
+
+Odometry and Limelight localization
+
+Continue working on Teleop
+

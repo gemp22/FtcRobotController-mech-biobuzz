@@ -3,7 +3,7 @@ package org.firstinspires.ftc.teamcode.subsystems;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
-import com.qualcomm.robotcore.hardware.Gamepad;
+import com.qualcomm.robotcore.hardware.PIDFCoefficients;
 import com.qualcomm.robotcore.hardware.Servo;
 import com.qualcomm.robotcore.util.Range;
 
@@ -11,17 +11,20 @@ import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.firstinspires.ftc.robotcore.external.navigation.CurrentUnit;
 import org.firstinspires.ftc.teamcode.hardware.RobotHardware;
 import org.firstinspires.ftc.teamcode.util.FlyWheel;
+import org.firstinspires.ftc.teamcode.util.TurretDistance;
+
+import java.util.Locale;
 
 /**
- - The Shooter subsystem manages the dual shooter motors and hood positioning.
- - Uses closed-loop flywheel PID control as the primary mode, with direct power helpers moved to testing.
+ * The Shooter subsystem manages the dual shooter motors and hood positioning.
+ * Hood positioning is dynamically adjusted based on turret angle and non-concentric TurretDistance.
  */
 public class Shooter {
 
     // --- ENUMS & CONSTANTS ---
 
     /**
-     - Enumeration representing the control mode for the shooter motors.
+     * Enumeration representing the control mode for the shooter motors.
      */
     public enum ControlMode {
         POWER,
@@ -29,7 +32,7 @@ public class Shooter {
     }
 
     /**
-     - Enumeration representing the active state of the shooter subsystem.
+     * Enumeration representing the active state of the shooter subsystem.
      */
     public enum ShooterState {
         ON,
@@ -39,6 +42,10 @@ public class Shooter {
     // Mechanical constants
     private static final double TICKS_PER_REVOLUTION = 28.0; // Shooter motors
     private static final double MAX_TARGET_RPM = 6000.0;
+
+    // Hood position calibration constants for non-concentric turret distance correction
+    public static final double HOOD_FAR_REF_POS = 0.493;
+    public static final double HOOD_NEAR_REF_POS = 0.511;
 
 
     // --- HARDWARE & SUBCONTROLLERS ---
@@ -52,6 +59,7 @@ public class Shooter {
     private final Servo hood1;
 
     private Intake feeder;
+    private Turret turret;
 
 
     // --- STATE VARIABLES ---
@@ -68,39 +76,49 @@ public class Shooter {
     private double forwardRPM = 2200.0;
 
     // Hood servo state
-    private double hoodPosition = -0.2;
-    private double expectedhoodPostion = 0.0;
+    private double targetHoodPosition = 0.493;
 
 
-    // --- CONSTRUCTOR ---
+    // --- CONSTRUCTORS ---
 
     /**
-     * Constructs the Shooter subsystem with a default Intake instance.
+     * Constructs the Shooter subsystem with default Intake and Turret instances.
      * @param robot The initialized RobotHardware instance.
      */
     public Shooter(RobotHardware robot) {
-        this(robot, new Intake(robot));
+        this(robot, new Intake(robot), new Turret(robot));
     }
 
     /**
-     * Constructs the Shooter subsystem with a shared Intake instance.
+     * Constructs the Shooter subsystem with a shared Intake instance and default Turret.
      * @param robot The initialized RobotHardware instance.
      * @param intake The shared Intake subsystem instance.
      */
     public Shooter(RobotHardware robot, Intake intake) {
+        this(robot, intake, new Turret(robot));
+    }
+
+    /**
+     * Constructs the Shooter subsystem with shared Intake and Turret instances.
+     * @param robot The initialized RobotHardware instance.
+     * @param intake The shared Intake subsystem instance.
+     * @param turret The shared Turret subsystem instance.
+     */
+    public Shooter(RobotHardware robot, Intake intake, Turret turret) {
         this.motor1 = robot.shooterMotor1;
         this.motor2 = robot.shooterMotor2;
         this.feeder = intake;
+        this.turret = turret;
 
         if (this.motor1 != null) {
-            this.motor1.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
-            this.motor1.setDirection(DcMotorSimple.Direction.REVERSE);
+            this.motor1.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
+            this.motor1.setDirection(DcMotorSimple.Direction.FORWARD);
             this.motor1.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
         }
 
         if (this.motor2 != null) {
-            this.motor2.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
-            this.motor2.setDirection(DcMotorSimple.Direction.FORWARD);
+            this.motor2.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
+            this.motor2.setDirection(DcMotorSimple.Direction.REVERSE);
             this.motor2.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
         }
 
@@ -114,7 +132,7 @@ public class Shooter {
     // --- SUBSYSTEM LIFECYCLE & UPDATE METHODS ---
 
     /**
-     - Periodic update method. Executes PID in PID mode or applies configured power levels in POWER mode.
+     * Periodic update method. Executes flywheel control and continuously updates hood servo position based on turret angle.
      */
     public void update() {
         if (currentShooterState == ShooterState.ON) {
@@ -134,13 +152,13 @@ public class Shooter {
         } else {
             stop();
         }
-        if (hood1 != null) {
-            hoodPosition = hood1.getPosition();
-        }
+
+        // Continuously update hood position output to account for live turret rotation
+        applyHoodPosition();
     }
 
     /**
-     - Stops all shooter motors and resets power and RPM setpoints to zero.
+     * Stops all shooter motors and resets power and RPM setpoints to zero.
      */
     public void stop() {
         shooter1Power = 0.0;
@@ -156,7 +174,6 @@ public class Shooter {
 
     // --- STATE & GET STATE METHODS ---
 
-    // Set state methods
     public void setShooterState(ShooterState state) {
         this.currentShooterState = state;
     }
@@ -165,13 +182,19 @@ public class Shooter {
         this.feeder = feeder;
     }
 
-    // Shooter & control mode state
+    public void setTurret(Turret turret) {
+        this.turret = turret;
+    }
+
+    public Turret getTurret() {
+        return turret;
+    }
+
     public void shoot(boolean shoot) {
         if (feeder != null) {
             feeder.shoot(shoot);
         }
     }
-
 
     public ShooterState getShooterState() {
         return currentShooterState;
@@ -180,8 +203,17 @@ public class Shooter {
     public void setControlMode(ControlMode mode) {
         this.controlMode = mode;
         if (mode == ControlMode.POWER) {
-            if (flyWheel1 != null) flyWheel1.setRPM(0);
-            if (flyWheel2 != null) flyWheel2.setRPM(0);
+            if (flyWheel1 != null) {
+                flyWheel1.setControlMode(FlyWheel.ControlMode.MANUAL);
+                flyWheel1.setRPM(0);
+            }
+            if (flyWheel2 != null) {
+                flyWheel2.setControlMode(FlyWheel.ControlMode.MANUAL);
+                flyWheel2.setRPM(0);
+            }
+        } else {
+            if (flyWheel1 != null) flyWheel1.setControlMode(FlyWheel.ControlMode.PID);
+            if (flyWheel2 != null) flyWheel2.setControlMode(FlyWheel.ControlMode.PID);
         }
     }
 
@@ -225,30 +257,55 @@ public class Shooter {
         return forwardRPM;
     }
 
-    // Hood state
-    public void setHoodPosition(double targetPosition) {
-        double position = Range.clip(targetPosition, 0.0, 1.0);
-        if (hood1 != null) {
-            hood1.setPosition(position);
+    // --- HOOD STATE & NON-CONCENTRIC TURRET DISTANCE ADJUSTMENT ---
+
+    /**
+     * Calculates the adjusted hood position taking into account non-concentric turret distance offset.
+     * @param baseTargetPos Base setpoint requested for far position.
+     * @return Adjusted position clamped between 0.0 and 1.0.
+     */
+    public double calculateAdjustedHoodPosition(double baseTargetPos) {
+        double clippedBase = Range.clip(baseTargetPos, 0.0, 1.0);
+        if (turret == null) {
+            return clippedBase;
         }
-        hoodPosition = position;
-        expectedhoodPostion = position;
+
+        double turretAngleDeg = turret.getTurretAngleDeg();
+        double normDist = TurretDistance.normalizedDistance(turretAngleDeg);
+
+        double minNorm = TurretDistance.MIN_DISTANCE / TurretDistance.MAX_DISTANCE;
+        double nearness = Range.clip((1.0 - normDist) / (1.0 - minNorm), 0.0, 1.0);
+
+        double hoodOffset = nearness * (HOOD_NEAR_REF_POS - HOOD_FAR_REF_POS);
+
+//        System.out.printf(Locale.US, "ALEJANDRO clippedBase:%.3f turretAngleDeg:%.3f normDist:%.3f minNorm:%.3f nearness:%.3f hoodOffset:%.3f adjus:%.3f %n",
+//                clippedBase,turretAngleDeg,normDist,minNorm,nearness,hoodOffset,Range.clip(clippedBase + hoodOffset, 0.0, 0.7));
+
+        return Range.clip(clippedBase + hoodOffset, 0.0, 0.7);
+    }
+
+    private void applyHoodPosition() {
+        double adjustedPos = calculateAdjustedHoodPosition(targetHoodPosition);
+        if (hood1 != null) {
+            hood1.setPosition(adjustedPos);
+        }
+    }
+
+    public void setHoodPosition(double targetPosition) {
+        this.targetHoodPosition = Range.clip(targetPosition, 0.0, 1.0);
+        applyHoodPosition();
     }
 
     public void incrementHoodPosition(double delta) {
-        setHoodPosition(hoodPosition + delta);
-        expectedhoodPostion += delta;
+        setHoodPosition(targetHoodPosition + delta);
+    }
+
+    public double getTargetHoodPosition() {
+        return targetHoodPosition;
     }
 
     public double getHoodPosition() {
-        if (hood1 != null) {
-            hoodPosition = hood1.getPosition();
-        }
-        return hoodPosition;
-    }
-
-    public double getExpectedhoodPostion() {
-        return expectedhoodPostion;
+        return calculateAdjustedHoodPosition(targetHoodPosition);
     }
 
 
@@ -318,6 +375,14 @@ public class Shooter {
         if (activeMotorIndex == 3 || activeMotorIndex < 0) if (flyWheel2 != null) flyWheel2.incrementF(delta);
     }
 
+    public PIDFCoefficients getShooter1PIDFCoefficients() {
+        return (flyWheel1 != null) ? new PIDFCoefficients(flyWheel1.getkP(), flyWheel1.getkI(), flyWheel1.getkD(), flyWheel1.getkF()) : new PIDFCoefficients();
+    }
+
+    public PIDFCoefficients getShooter2PIDFCoefficients() {
+        return (flyWheel2 != null) ? new PIDFCoefficients(flyWheel2.getkP(), flyWheel2.getkI(), flyWheel2.getkD(), flyWheel2.getkF()) : new PIDFCoefficients();
+    }
+
     public double getShooter1RPM() {
         if (motor1 == null) return 0.0;
         return (motor1.getVelocity() * 60.0) / TICKS_PER_REVOLUTION;
@@ -356,8 +421,6 @@ public class Shooter {
     public void setDebug(boolean enable) {
         if (flyWheel1 != null) flyWheel1.setDebug(enable);
         if (flyWheel2 != null) flyWheel2.setDebug(enable);
-
-
     }
 
     public boolean isDebugEnabled() {
@@ -381,7 +444,6 @@ public class Shooter {
             telemetry.addData("  > Encoder Ticks", getShooter2EncoderPosition());
             telemetry.addData("  > Current Draw", "%.2f A", getShooter2CurrentAmps());
         } else {
-            // PID Mode - ONLY display PID values (P, I, D, F), Target RPM, Actual RPM, and Error
             telemetry.addLine("\n--- SHOOTER 1 PID TUNING ---");
             telemetry.addData("Shooter 1 RPM", "Target: %.0f | Actual: %.0f (Error: %.0f)",
                     shooter1TargetRPM, getShooter1RPM(), shooter1TargetRPM - getShooter1RPM());
@@ -403,6 +465,13 @@ public class Shooter {
 
         telemetry.addLine("\n--- HOOD SERVO ---");
         telemetry.addData("Hood Servo Status", hood1 != null ? "CONNECTED" : "NOT FOUND");
-        telemetry.addData("Hood Position", "%.3f", getHoodPosition());
+        telemetry.addData("Target Hood Position", "%.3f", getTargetHoodPosition());
+        telemetry.addData("Adjusted Hood Position", "%.3f", getHoodPosition());
+        if (turret != null) {
+            double angle = turret.getTurretAngleDeg();
+            double norm = TurretDistance.normalizedDistance(angle);
+            telemetry.addData("Turret Angle Deg", "%.1f°", angle);
+            telemetry.addData("Turret Norm Distance", "%.4f", norm);
+        }
     }
 }
