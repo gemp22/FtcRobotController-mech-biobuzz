@@ -9,10 +9,10 @@ public class Alliance {
         BLUE
     }
 
-    public enum Position {
-        NEAR,
-        FAR,
-        UNKNOWN
-    }
+//    public enum Position {
+//        NEAR,
+//        FAR,
+//        UNKNOWN
+//    }
 
 }

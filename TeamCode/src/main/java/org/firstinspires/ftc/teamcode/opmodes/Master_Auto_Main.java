@@ -99,21 +99,21 @@ public class Master_Auto_Main extends OpMode {
     @Override
     public void start() {
         Alliance.Color alliance;
-        Alliance.Position position;
+//        Alliance.Position position;
         int variant;
 
         intake.stop();
 
         if (isManualOverride) {
-            position = (manualConfigIndex < 10) ? Alliance.Position.NEAR : Alliance.Position.FAR;
+//            position = (manualConfigIndex < 10) ? Alliance.Position.NEAR : Alliance.Position.FAR;
             alliance = ((manualConfigIndex / 5) % 2 == 0) ? Alliance.Color.BLUE : Alliance.Color.RED;
             variant = manualConfigIndex % 5;
         } else {
             alliance = Alliance.Color.BLUE; // Change To Auto Detect
             if (alliance == null) alliance = Alliance.Color.BLUE;
 
-            position = Alliance.Position.FAR;
-            if (position == Alliance.Position.UNKNOWN) position = Alliance.Position.FAR;
+//            position = Alliance.Position.FAR;
+//            if (position == Alliance.Position.UNKNOWN) position = Alliance.Position.FAR;
 
             variant = selectedVariantIndex;
         }
@@ -123,10 +123,11 @@ public class Master_Auto_Main extends OpMode {
 //            Turret.forceSetGamePattern(Turret.DecodePattern.PPG);
 //        }
 
-        System.out.printf("MASTER START: Mode=%s, Alliance=%s, Pos=%s, Variant=%s, Delay=%.1fs%n",
-                isManualOverride ? "MANUAL" : "AUTO", alliance, position, variantLabels[variant], startDelay);
+//        System.out.printf("MASTER START: Mode=%s, Alliance=%s, Pos=%s, Variant=%s, Delay=%.1fs%n",
+//                isManualOverride ? "MANUAL" : "AUTO", alliance, position, variantLabels[variant], startDelay);
 
-        buildAutonomousSequence(alliance, position, variant, startDelay);
+//        buildAutonomousSequence(alliance, position, variant, startDelay);
+        buildAutonomousSequence(alliance, variant, startDelay);
 //        turret.aimAtTag(alliance);
     }
 
@@ -172,15 +173,16 @@ public class Master_Auto_Main extends OpMode {
             telemetry.addLine("'A': Toggle Manual Override");
 
             Alliance.Color detectedAll = Alliance.Color.BLUE;
-            Alliance.Position detectedPos = Alliance.Position.FAR;
+//            Alliance.Position detectedPos = Alliance.Position.FAR;
 
             telemetry.addData("Alliance", detectedAll == null ? "DETECTING..." : detectedAll);
-            telemetry.addData("Position", detectedPos == Alliance.Position.UNKNOWN ? "DETECTING..." : detectedPos);
+//            telemetry.addData("Position", detectedPos == Alliance.Position.UNKNOWN ? "DETECTING..." : detectedPos);
             telemetry.addData("Selected", variantLabels[selectedVariantIndex]);
 
             // Restore the Variant Legend so the user knows what A-E do
             telemetry.addLine("\n=== VARIANT SELECTION (D-Pad) ===");
-            String[] titles = (detectedPos == Alliance.Position.FAR) ? FAR_TITLES : NEAR_TITLES;
+//            String[] titles = (detectedPos == Alliance.Position.FAR) ? FAR_TITLES : NEAR_TITLES;
+            String[] titles = FAR_TITLES; // FIX ME
 
             for (int i = 0; i < 5; i++) {
                 String prefix = (selectedVariantIndex == i) ? " > [*] " : "    [  ] ";
@@ -194,18 +196,21 @@ public class Master_Auto_Main extends OpMode {
     }
 
     private String getOptionLabel(int index) {
-        Alliance.Position pos = (index < 10) ? Alliance.Position.NEAR : Alliance.Position.FAR;
+//        Alliance.Position pos = (index < 10) ? Alliance.Position.NEAR : Alliance.Position.FAR;
         Alliance.Color all = ((index / 5) % 2 == 0) ? Alliance.Color.BLUE : Alliance.Color.RED;
         int varIdx = index % 5;
 
-        String title = (pos == Alliance.Position.FAR) ? FAR_TITLES[varIdx] : NEAR_TITLES[varIdx];
+//        String title = (pos == Alliance.Position.FAR) ? FAR_TITLES[varIdx] : NEAR_TITLES[varIdx];
+        String title = FAR_TITLES[varIdx]; // FIX ME
 
-        return String.format(Locale.US, "%s %s: %s", pos, all, title);
+//        return String.format(Locale.US, "%s %s: %s", pos, all, title);
+        return String.format(Locale.US, " %s: %s", all, title);
     }
 
-    private void buildAutonomousSequence(Alliance.Color alliance, Alliance.Position position, int variant, double delay) {
+//    private void buildAutonomousSequence(Alliance.Color alliance, Alliance.Position position, int variant, double delay) {
+    private void buildAutonomousSequence(Alliance.Color alliance, int variant, double delay) {
         AutoSequenceFactory factory = new AutoSequenceFactory(scheduler, drivetrain, intake, alliance, delay);
-        if (position == Alliance.Position.FAR) {
+//        if (position == Alliance.Position.FAR) {
             switch (variant) {
 //                case 0: factory.buildFarCornerHusky(); break;
                 case 0: factory.buildFarCornerV2(); break;
@@ -218,16 +223,16 @@ public class Master_Auto_Main extends OpMode {
 //                case 4: factory.buildFarCornerHuskyOnly(); break;
 //                default: factory.buildFarSortV3(); break;
             }
-        } else {
-            switch (variant) {
-//                case 0: factory.buildNearGateTwice(); break;
-//                case 1: factory.buildNearGateV3(); break;
-//                case 2: factory.buildNearSortV2(); break;
-//                case 3: factory.buildAleTest(); break;
-//                case 4: factory.buildNearSortV2(); break;
-//                default: factory.buildNearSortV2(); break;
-            }
-        }
+//        } else {
+//            switch (variant) {
+////                case 0: factory.buildNearGateTwice(); break;
+////                case 1: factory.buildNearGateV3(); break;
+////                case 2: factory.buildNearSortV2(); break;
+////                case 3: factory.buildAleTest(); break;
+////                case 4: factory.buildNearSortV2(); break;
+////                default: factory.buildNearSortV2(); break;
+//            }
+//        }
     }
 
     private void updateTelemetry() {
