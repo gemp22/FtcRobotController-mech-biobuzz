@@ -14,6 +14,7 @@ import org.firstinspires.ftc.teamcode.pathing.CurvePoint;
 import org.firstinspires.ftc.teamcode.pathing.PathFollower;
 import org.firstinspires.ftc.teamcode.util.GoBildaPinpointDriver;
 import org.firstinspires.ftc.teamcode.util.Alliance;
+import org.firstinspires.ftc.teamcode.util.FieldArea;
 
 import java.util.Locale; // Import Locale for formatting
 
@@ -340,6 +341,15 @@ public class Drivetrain {
     public Pose2D getPose() {
         // Return the cached value instead of making a new hardware call
         return this.cachedPose;
+    }
+
+    /**
+     * Determines whether the robot is in the front (X < 0) or back (X >= 0) area of the field.
+     * @return FieldArea.FRONT if X < 0, else FieldArea.BACK.
+     */
+    public FieldArea getFieldArea() {
+        double x = this.cachedPose.getX(DistanceUnit.INCH);
+        return (x < 0) ? FieldArea.FRONT : FieldArea.BACK;
     }
 
     /**
