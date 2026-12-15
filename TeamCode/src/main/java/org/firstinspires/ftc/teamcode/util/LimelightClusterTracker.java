@@ -1,0 +1,437 @@
+package org.firstinspires.ftc.teamcode.util;
+
+import com.qualcomm.hardware.limelightvision.LLResult;
+import com.qualcomm.hardware.limelightvision.Limelight3A;
+import com.qualcomm.hardware.limelightvision.LLResultTypes.FiducialResult;
+
+import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
+import org.firstinspires.ftc.robotcore.external.navigation.Pose3D;
+import org.firstinspires.ftc.robotcore.external.navigation.YawPitchRollAngles;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * LimelightClusterTracker detects and tracks rows of 4 AprilTag clusters using a Limelight 3A camera.
+ */
+public class LimelightClusterTracker {
+
+    public enum Mode {
+        OFF,
+        DETECTING,
+        TRACKING
+    }
+
+    public enum UpwardCluster {
+        FRONT,
+        BACK,
+        UNKNOWN
+    }
+
+    public static final int[] RED_BACK_TAG_IDS = {30, 31, 32, 33};
+    public static final int[] RED_FRONT_TAG_IDS = {34, 35, 36, 37};
+    public static final int[] BLUE_FRONT_TAG_IDS = {38, 39, 40, 41};
+    public static final int[] BLUE_BACK_TAG_IDS = {42, 43, 44, 45};
+
+    private static final int MIN_TAGS_FOR_CLUSTER = 1; // Configurable via const
+    private static final int CONFIDENCE_WINDOW_SIZE = 10; // Configurable via const
+    private static final int LOST_THRESHOLD = 10; // Consecutive lost reads before UNKNOWN
+    private static final double CENTER_TOLERANCE_DEG = 5.0; // Tolerance for directly in front vs to the left
+
+    private final Limelight3A limelight;
+    private Mode mode = Mode.OFF;
+    private Alliance.Color trackedAlliance = Alliance.Color.UNKNOWN;
+    private LLResult cachedResult = null;
+
+    // Sliding windows for detection
+    private final List<Alliance.Color> allianceWindow = new ArrayList<>();
+    private final List<Alliance.Quadrant> quadrantWindow = new ArrayList<>();
+
+    // Sliding window for tracking
+    private final List<UpwardCluster> upwardWindow = new ArrayList<>();
+    private int consecutiveLostReads = 0;
+
+    public static class DetectionResult {
+        private final Alliance.Color alliance;
+        private final Alliance.Quadrant quadrant;
+
+        public DetectionResult(Alliance.Color alliance, Alliance.Quadrant quadrant) {
+            this.alliance = alliance;
+            this.quadrant = quadrant;
+        }
+
+        public Alliance.Color getAlliance() {
+            return alliance;
+        }
+
+        public Alliance.Quadrant getQuadrant() {
+            return quadrant;
+        }
+
+        public boolean isConfident() {
+            return alliance != Alliance.Color.UNKNOWN && quadrant != Alliance.Quadrant.UNKNOWN;
+        }
+    }
+
+    public static class ClusterPositionResult {
+        private final boolean valid;
+        private final double tx;
+
+        public ClusterPositionResult(boolean valid, double tx) {
+            this.valid = valid;
+            this.tx = tx;
+        }
+
+        public boolean isValid() {
+            return valid;
+        }
+
+        public double getTx() {
+            return tx;
+        }
+    }
+
+    public LimelightClusterTracker(Limelight3A limelight) {
+        this.limelight = limelight;
+    }
+
+    public void setMode(Mode mode) {
+        this.mode = mode;
+    }
+
+    public Mode getMode() {
+        return mode;
+    }
+
+    /**
+     * Starts alliance and quadrant detection. Switches Limelight pipeline to 0.
+     */
+    public void startDetecting() {
+        this.mode = Mode.DETECTING;
+        if (limelight != null) {
+            limelight.pipelineSwitch(0);
+        }
+        allianceWindow.clear();
+        quadrantWindow.clear();
+    }
+
+    /**
+     * Sets alliance color to track. Switches pipeline to 1 for BLUE and 2 for RED.
+     */
+    public void setAllianceToTrack(Alliance.Color alliance) {
+        this.trackedAlliance = alliance;
+        this.mode = Mode.TRACKING;
+        if (limelight != null) {
+            if (alliance == Alliance.Color.BLUE) {
+                limelight.pipelineSwitch(1);
+            } else if (alliance == Alliance.Color.RED) {
+                limelight.pipelineSwitch(2);
+            }
+        }
+        upwardWindow.clear();
+        consecutiveLostReads = 0;
+    }
+
+    /**
+     * Called once per loop to poll the Limelight results.
+     */
+    public void update() {
+        if (limelight == null || mode == Mode.OFF) {
+            cachedResult = null;
+            return;
+        }
+        cachedResult = limelight.getLatestResult();
+
+        if (mode == Mode.DETECTING) {
+            evaluateDetection();
+        } else if (mode == Mode.TRACKING) {
+            evaluateTracking();
+        }
+    }
+
+    private boolean isTagUpright(FiducialResult tag) {
+        Pose3D pose = tag.getRobotPoseTargetSpace();
+        if (pose == null) return true;
+        YawPitchRollAngles orientation = pose.getOrientation();
+        double roll = orientation.getRoll(AngleUnit.DEGREES);
+        return Math.abs(roll) < 90.0;
+    }
+
+    private boolean isClusterPresentAndUpright(List<FiducialResult> fiducials, int[] tagIds, boolean requireUpright) {
+        int detectedCount = 0;
+        boolean allUpright = true;
+        boolean allUpsideDown = true;
+
+        for (FiducialResult fid : fiducials) {
+            boolean matches = false;
+            for (int id : tagIds) {
+                if (fid.getFiducialId() == id) {
+                    matches = true;
+                    break;
+                }
+            }
+            if (matches) {
+                detectedCount++;
+                boolean upright = isTagUpright(fid);
+                if (!upright) allUpright = false;
+                if (upright) allUpsideDown = false;
+            }
+        }
+
+        if (detectedCount < MIN_TAGS_FOR_CLUSTER) {
+            return false;
+        }
+        return requireUpright ? allUpright : allUpsideDown;
+    }
+
+    private double getClusterTx(List<FiducialResult> fiducials, int[] tagIds) {
+        List<FiducialResult> clusterTags = new ArrayList<>();
+        for (FiducialResult fid : fiducials) {
+            for (int id : tagIds) {
+                if (fid.getFiducialId() == id) {
+                    clusterTags.add(fid);
+                    break;
+                }
+            }
+        }
+
+        if (clusterTags.isEmpty()) return 0.0;
+
+        // Known physical offsets of each tag center from the cluster center (between Tag 2 and Tag 3) in meters:
+        // Index 0: -6.5 in (-0.1651 m)
+        // Index 1: -2.75 in (-0.06985 m)
+        // Index 2: +2.75 in (+0.06985 m)
+        // Index 3: +6.5 in (+0.1651 m)
+        double[] offsetsMeters = {-0.1651, -0.06985, 0.06985, 0.1651};
+
+        double sumXCluster = 0.0;
+        double sumZCluster = 0.0;
+        int validCount = 0;
+
+        for (FiducialResult tag : clusterTags) {
+            int tagIndex = -1;
+            for (int i = 0; i < tagIds.length; i++) {
+                if (tag.getFiducialId() == tagIds[i]) {
+                    tagIndex = i;
+                    break;
+                }
+            }
+
+            if (tagIndex != -1) {
+                Pose3D targetPose = tag.getTargetPoseCameraSpace();
+                if (targetPose != null && targetPose.getPosition() != null) {
+                    double xTag = targetPose.getPosition().x;
+                    double zTag = targetPose.getPosition().z;
+
+                    double xCluster = xTag - offsetsMeters[tagIndex];
+
+                    sumXCluster += xCluster;
+                    sumZCluster += zTag;
+                    validCount++;
+                } else {
+                    // Fallback to tx if 3D pose is unavailable
+                    sumXCluster += tag.getTargetXDegrees();
+                    validCount++;
+                }
+            }
+        }
+
+        if (validCount == 0) return 0.0;
+
+        double avgX = sumXCluster / validCount;
+        double avgZ = sumZCluster / validCount;
+
+        if (avgZ > 0.01) {
+            return Math.toDegrees(Math.atan2(avgX, avgZ));
+        } else {
+            return avgX;
+        }
+    }
+
+    private void evaluateDetection() {
+        if (cachedResult == null || !cachedResult.isValid()) {
+            return;
+        }
+
+        List<FiducialResult> fiducials = cachedResult.getFiducialResults();
+        Alliance.Color detectedAlliance = Alliance.Color.UNKNOWN;
+        Alliance.Quadrant detectedQuadrant = Alliance.Quadrant.UNKNOWN;
+
+        boolean redFrontUpright = isClusterPresentAndUpright(fiducials, RED_FRONT_TAG_IDS, true);
+        boolean blueBackUpright = isClusterPresentAndUpright(fiducials, BLUE_BACK_TAG_IDS, true);
+
+        double redFrontTx = getClusterTx(fiducials, RED_FRONT_TAG_IDS);
+        double blueBackTx = getClusterTx(fiducials, BLUE_BACK_TAG_IDS);
+
+        if (redFrontUpright) {
+            if (Math.abs(redFrontTx) <= CENTER_TOLERANCE_DEG) {
+                detectedQuadrant = Alliance.Quadrant.FRONT_RED;
+                detectedAlliance = Alliance.Color.RED;
+            } else if (redFrontTx < -CENTER_TOLERANCE_DEG) {
+                detectedQuadrant = Alliance.Quadrant.FRONT_BLUE;
+                detectedAlliance = Alliance.Color.BLUE;
+            }
+        } else if (blueBackUpright) {
+            if (Math.abs(blueBackTx) <= CENTER_TOLERANCE_DEG) {
+                detectedQuadrant = Alliance.Quadrant.BACK_BLUE;
+                detectedAlliance = Alliance.Color.BLUE;
+            } else if (blueBackTx < -CENTER_TOLERANCE_DEG) {
+                detectedQuadrant = Alliance.Quadrant.BACK_RED;
+                detectedAlliance = Alliance.Color.RED;
+            }
+        }
+
+        allianceWindow.add(detectedAlliance);
+        quadrantWindow.add(detectedQuadrant);
+
+        if (allianceWindow.size() > CONFIDENCE_WINDOW_SIZE) {
+            allianceWindow.remove(0);
+            quadrantWindow.remove(0);
+        }
+    }
+
+    private void evaluateTracking() {
+        if (cachedResult == null || !cachedResult.isValid()) {
+            consecutiveLostReads++;
+            return;
+        }
+        consecutiveLostReads = 0;
+        // Tracking evaluation handled in getters
+    }
+
+    /**
+     * 1) Returns the detected alliance color and quadrant position with sliding window confidence.
+     */
+    public DetectionResult getDetectionResult() {
+        if (allianceWindow.size() < CONFIDENCE_WINDOW_SIZE) {
+            return new DetectionResult(Alliance.Color.UNKNOWN, Alliance.Quadrant.UNKNOWN);
+        }
+
+        Alliance.Color mostCommonAlliance = getMostFrequent(allianceWindow);
+        Alliance.Quadrant mostCommonQuadrant = getMostFrequentQuadrant(quadrantWindow);
+
+        return new DetectionResult(mostCommonAlliance, mostCommonQuadrant);
+    }
+
+    /**
+     * 2.a) Tracks position of the cluster (tx in degrees angle).
+     */
+    public ClusterPositionResult getClusterPosition() {
+        if (cachedResult == null || !cachedResult.isValid() || mode != Mode.TRACKING) {
+            return new ClusterPositionResult(false, 0.0);
+        }
+
+        List<FiducialResult> fiducials = cachedResult.getFiducialResults();
+        int[] tagIds = (trackedAlliance == Alliance.Color.RED) ? RED_FRONT_TAG_IDS : BLUE_BACK_TAG_IDS; // Default primary cluster
+
+        boolean presentUpright = isClusterPresentAndUpright(fiducials, tagIds, true);
+        if (!presentUpright) {
+            // Check secondary cluster for that alliance
+            tagIds = (trackedAlliance == Alliance.Color.RED) ? RED_BACK_TAG_IDS : BLUE_FRONT_TAG_IDS;
+            presentUpright = isClusterPresentAndUpright(fiducials, tagIds, true);
+        }
+
+        if (!presentUpright) {
+            return new ClusterPositionResult(false, 0.0);
+        }
+
+        double tx = getClusterTx(fiducials, tagIds);
+        return new ClusterPositionResult(true, tx);
+    }
+
+    /**
+     * 2.b) Tracks which cluster is upward for the selected alliance.
+     */
+    public UpwardCluster getUpwardCluster() {
+        if (consecutiveLostReads >= LOST_THRESHOLD || cachedResult == null || !cachedResult.isValid()) {
+            return UpwardCluster.UNKNOWN;
+        }
+
+        List<FiducialResult> fiducials = cachedResult.getFiducialResults();
+        UpwardCluster currentUpward = UpwardCluster.UNKNOWN;
+
+        if (trackedAlliance == Alliance.Color.RED) {
+            boolean frontUpright = isClusterPresentAndUpright(fiducials, RED_FRONT_TAG_IDS, true);
+            boolean backUpsideDown = isClusterPresentAndUpright(fiducials, RED_BACK_TAG_IDS, false);
+            boolean backPresent = isClusterPresentAndUpright(fiducials, RED_BACK_TAG_IDS, true) || backUpsideDown;
+
+            boolean backUpright = isClusterPresentAndUpright(fiducials, RED_BACK_TAG_IDS, true);
+            boolean frontUpsideDown = isClusterPresentAndUpright(fiducials, RED_FRONT_TAG_IDS, false);
+            boolean frontPresent = frontUpright || frontUpsideDown;
+
+            if ((frontUpright && (!backPresent || backUpsideDown)) || (backUpsideDown && !frontPresent)) {
+                currentUpward = UpwardCluster.FRONT;
+            } else if ((backUpright && (!frontPresent || frontUpsideDown)) || (frontUpsideDown && !backPresent)) {
+                currentUpward = UpwardCluster.BACK;
+            }
+        } else if (trackedAlliance == Alliance.Color.BLUE) {
+            boolean frontUpright = isClusterPresentAndUpright(fiducials, BLUE_FRONT_TAG_IDS, true);
+            boolean backUpsideDown = isClusterPresentAndUpright(fiducials, BLUE_BACK_TAG_IDS, false);
+            boolean backPresent = isClusterPresentAndUpright(fiducials, BLUE_BACK_TAG_IDS, true) || backUpsideDown;
+
+            boolean backUpright = isClusterPresentAndUpright(fiducials, BLUE_BACK_TAG_IDS, true);
+            boolean frontUpsideDown = isClusterPresentAndUpright(fiducials, BLUE_FRONT_TAG_IDS, false);
+            boolean frontPresent = frontUpright || frontUpsideDown;
+
+            if ((frontUpright && (!backPresent || backUpsideDown)) || (backUpsideDown && !frontPresent)) {
+                currentUpward = UpwardCluster.FRONT;
+            } else if ((backUpright && (!frontPresent || frontUpsideDown)) || (frontUpsideDown && !backPresent)) {
+                currentUpward = UpwardCluster.BACK;
+            }
+        }
+
+        upwardWindow.add(currentUpward);
+        if (upwardWindow.size() > CONFIDENCE_WINDOW_SIZE) {
+            upwardWindow.remove(0);
+        }
+
+        return getMostFrequentUpward(upwardWindow);
+    }
+
+    private Alliance.Color getMostFrequent(List<Alliance.Color> list) {
+        int redCount = 0;
+        int blueCount = 0;
+        for (Alliance.Color c : list) {
+            if (c == Alliance.Color.RED) redCount++;
+            else if (c == Alliance.Color.BLUE) blueCount++;
+        }
+        if (redCount > blueCount && redCount >= CONFIDENCE_WINDOW_SIZE / 2) return Alliance.Color.RED;
+        if (blueCount > redCount && blueCount >= CONFIDENCE_WINDOW_SIZE / 2) return Alliance.Color.BLUE;
+        return Alliance.Color.UNKNOWN;
+    }
+
+    private Alliance.Quadrant getMostFrequentQuadrant(List<Alliance.Quadrant> list) {
+        // Simple majority vote
+        Alliance.Quadrant best = Alliance.Quadrant.UNKNOWN;
+        int maxCount = 0;
+        for (Alliance.Quadrant q : list) {
+            if (q == Alliance.Quadrant.UNKNOWN) continue;
+            int count = 0;
+            for (Alliance.Quadrant item : list) {
+                if (item == q) count++;
+            }
+            if (count > maxCount) {
+                maxCount = count;
+                best = q;
+            }
+        }
+        return maxCount >= CONFIDENCE_WINDOW_SIZE / 2 ? best : Alliance.Quadrant.UNKNOWN;
+    }
+
+    private UpwardCluster getMostFrequentUpward(List<UpwardCluster> list) {
+        UpwardCluster best = UpwardCluster.UNKNOWN;
+        int maxCount = 0;
+        for (UpwardCluster u : list) {
+            if (u == UpwardCluster.UNKNOWN) continue;
+            int count = 0;
+            for (UpwardCluster item : list) {
+                if (item == u) count++;
+            }
+            if (count > maxCount) {
+                maxCount = count;
+                best = u;
+            }
+        }
+        return maxCount >= CONFIDENCE_WINDOW_SIZE / 2 ? best : UpwardCluster.UNKNOWN;
+    }
+}

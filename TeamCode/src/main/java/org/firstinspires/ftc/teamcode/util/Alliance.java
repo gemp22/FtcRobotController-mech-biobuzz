@@ -1,18 +1,18 @@
 package org.firstinspires.ftc.teamcode.util;
 
-
-
 public class Alliance {
 
     public enum Color {
         RED,
-        BLUE
+        BLUE,
+        UNKNOWN
     }
 
-//    public enum Position {
-//        NEAR,
-//        FAR,
-//        UNKNOWN
-//    }
-
+    public enum Quadrant {
+        FRONT_RED,
+        FRONT_BLUE,
+        BACK_RED,
+        BACK_BLUE,
+        UNKNOWN
+    }
 }
