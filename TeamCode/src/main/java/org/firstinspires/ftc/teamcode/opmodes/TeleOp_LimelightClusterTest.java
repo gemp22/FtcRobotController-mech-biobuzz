@@ -93,6 +93,7 @@ public class TeleOp_LimelightClusterTest extends OpMode {
                     LimelightClusterTracker.ClusterPositionResult pos = clusterTracker.getClusterPosition();
                     telemetry.addData("Cluster Valid", pos.isValid());
                     telemetry.addData("Cluster TX (deg)", "%.2f", pos.getTx());
+                    telemetry.addData("Cluster Dist (inch)", "%.2f", pos.getDistanceInches());
                     telemetry.addData("Upward Cluster", clusterTracker.getUpwardCluster());
                     break;
                 case OFF:

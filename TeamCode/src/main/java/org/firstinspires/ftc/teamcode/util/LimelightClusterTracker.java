@@ -76,18 +76,36 @@ public class LimelightClusterTracker {
     public static class ClusterPositionResult {
         private final boolean valid;
         private final double tx;
+        private final double distanceInches;
 
-        public ClusterPositionResult(boolean valid, double tx) {
+        public ClusterPositionResult(boolean valid, double tx, double distanceInches) {
             this.valid = valid;
             this.tx = tx;
+            this.distanceInches = distanceInches;
         }
 
         public boolean isValid() {
             return valid;
         }
 
+        // Horizontal angle to cluster center (degrees).
         public double getTx() {
             return tx;
+        }
+
+        // Straight-line distance to cluster center (inches).
+        public double getDistanceInches() {
+            return distanceInches;
+        }
+    }
+
+    private static class ClusterCenterEstimate {
+        final double x;
+        final double z;
+
+        ClusterCenterEstimate(double x, double z) {
+            this.x = x;
+            this.z = z;
         }
     }
 
@@ -184,32 +202,27 @@ public class LimelightClusterTracker {
         return requireUpright ? allUpright : allUpsideDown;
     }
 
-    private double getClusterTx(List<FiducialResult> fiducials, int[] tagIds) {
-        List<FiducialResult> clusterTags = new ArrayList<>();
-        for (FiducialResult fid : fiducials) {
-            for (int id : tagIds) {
-                if (fid.getFiducialId() == id) {
-                    clusterTags.add(fid);
-                    break;
-                }
-            }
-        }
-
-        if (clusterTags.isEmpty()) return 0.0;
-
-        // Known physical offsets of each tag center from the cluster center (between Tag 2 and Tag 3) in meters:
+    private ClusterCenterEstimate getClusterCenter(List<FiducialResult> fiducials, int[] tagIds) {
+        // Physical horizontal offsets from the cluster center (meters).
         // Index 0: -6.5 in (-0.1651 m)
         // Index 1: -2.75 in (-0.06985 m)
         // Index 2: +2.75 in (+0.06985 m)
         // Index 3: +6.5 in (+0.1651 m)
-        double[] offsetsMeters = {-0.1651, -0.06985, 0.06985, 0.1651};
+        double[] offsetsMeters = {
+                -0.1651,
+                -0.06985,
+                0.06985,
+                0.1651
+        };
 
-        double sumXCluster = 0.0;
-        double sumZCluster = 0.0;
+        double sumX = 0.0;
+        double sumZ = 0.0;
         int validCount = 0;
 
-        for (FiducialResult tag : clusterTags) {
+        for (FiducialResult tag : fiducials) {
+            // Find the index of this tag in the cluster.
             int tagIndex = -1;
+
             for (int i = 0; i < tagIds.length; i++) {
                 if (tag.getFiducialId() == tagIds[i]) {
                     tagIndex = i;
@@ -217,36 +230,125 @@ public class LimelightClusterTracker {
                 }
             }
 
-            if (tagIndex != -1) {
-                Pose3D targetPose = tag.getTargetPoseCameraSpace();
-                if (targetPose != null && targetPose.getPosition() != null) {
-                    double xTag = targetPose.getPosition().x;
-                    double zTag = targetPose.getPosition().z;
-
-                    double xCluster = xTag - offsetsMeters[tagIndex];
-
-                    sumXCluster += xCluster;
-                    sumZCluster += zTag;
-                    validCount++;
-                } else {
-                    // Fallback to tx if 3D pose is unavailable
-                    sumXCluster += tag.getTargetXDegrees();
-                    validCount++;
-                }
+            if (tagIndex == -1 || tagIndex >= offsetsMeters.length) {
+                continue;
             }
+
+            // Get the tag's 3D camera-space pose.
+            Pose3D targetPose = tag.getTargetPoseCameraSpace();
+
+            if (targetPose == null ||
+                    targetPose.getPosition() == null ||
+                    targetPose.getOrientation() == null) {
+                continue;
+            }
+
+            double xTag = targetPose.getPosition().x;
+            double zTag = targetPose.getPosition().z;
+
+            // Get the tag's horizontal orientation relative to camera.
+            double yaw = targetPose.getOrientation()
+                    .getYaw(AngleUnit.RADIANS);
+
+            // Physical offset of this tag from cluster center.
+            double offset = offsetsMeters[tagIndex];
+
+            // Rotate the physical offset into camera coordinates.
+            double offsetXCamera = offset * Math.cos(yaw);
+            double offsetZCamera = -offset * Math.sin(yaw);
+
+            // Reconstruct the cluster center from this tag.
+            double xCluster = xTag - offsetXCamera;
+            double zCluster = zTag - offsetZCamera;
+
+            // Reject invalid or behind-camera estimates.
+            if (!Double.isFinite(xCluster) ||
+                    !Double.isFinite(zCluster) ||
+                    zCluster <= 0.01) {
+                continue;
+            }
+
+            sumX += xCluster;
+            sumZ += zCluster;
+            validCount++;
         }
 
-        if (validCount == 0) return 0.0;
-
-        double avgX = sumXCluster / validCount;
-        double avgZ = sumZCluster / validCount;
-
-        if (avgZ > 0.01) {
-            return Math.toDegrees(Math.atan2(avgX, avgZ));
-        } else {
-            return avgX;
+        // No valid tags detected.
+        if (validCount == 0) {
+            return null;
         }
+
+        return new ClusterCenterEstimate(
+                sumX / validCount,
+                sumZ / validCount
+        );
     }
+
+    // ORIGINAL GEMINI THAT DOES NOT CONSIDER DIFFERENT ANGLE VIEWS OF THE TAGS
+//    private double getClusterTx(List<FiducialResult> fiducials, int[] tagIds) {
+//        List<FiducialResult> clusterTags = new ArrayList<>();
+//        for (FiducialResult fid : fiducials) {
+//            for (int id : tagIds) {
+//                if (fid.getFiducialId() == id) {
+//                    clusterTags.add(fid);
+//                    break;
+//                }
+//            }
+//        }
+//
+//        if (clusterTags.isEmpty()) return 0.0;
+//
+//        // Known physical offsets of each tag center from the cluster center (between Tag 2 and Tag 3) in meters:
+//        // Index 0: -6.5 in (-0.1651 m)
+//        // Index 1: -2.75 in (-0.06985 m)
+//        // Index 2: +2.75 in (+0.06985 m)
+//        // Index 3: +6.5 in (+0.1651 m)
+//        double[] offsetsMeters = {-0.1651, -0.06985, 0.06985, 0.1651};
+//
+//        double sumXCluster = 0.0;
+//        double sumZCluster = 0.0;
+//        int validCount = 0;
+//
+//        for (FiducialResult tag : clusterTags) {
+//            int tagIndex = -1;
+//            for (int i = 0; i < tagIds.length; i++) {
+//                if (tag.getFiducialId() == tagIds[i]) {
+//                    tagIndex = i;
+//                    break;
+//                }
+//            }
+//
+//            if (tagIndex != -1) {
+//                Pose3D targetPose = tag.getTargetPoseCameraSpace();
+//                if (targetPose != null && targetPose.getPosition() != null) {
+//                    double xTag = targetPose.getPosition().x;
+//                    double zTag = targetPose.getPosition().z;
+//
+//                    double xCluster = xTag - offsetsMeters[tagIndex];
+//
+//                    sumXCluster += xCluster;
+//                    sumZCluster += zTag;
+//                    validCount++;
+//                } else {
+//                    // Fallback to tx if 3D pose is unavailable
+//                    sumXCluster += tag.getTargetXDegrees();
+//                    validCount++;
+//                }
+//            }
+//        }
+//
+//        if (validCount == 0) return 0.0;
+//
+//        double avgX = sumXCluster / validCount;
+//        double avgZ = sumZCluster / validCount;
+//
+//        if (avgZ > 0.01) {
+//            return Math.toDegrees(Math.atan2(avgX, avgZ));
+//        } else {
+//            return avgX;
+//        }
+//    }
+
 
     private void evaluateDetection() {
         if (cachedResult == null || !cachedResult.isValid()) {
@@ -254,30 +356,43 @@ public class LimelightClusterTracker {
         }
 
         List<FiducialResult> fiducials = cachedResult.getFiducialResults();
+
         Alliance.Color detectedAlliance = Alliance.Color.UNKNOWN;
         Alliance.Quadrant detectedQuadrant = Alliance.Quadrant.UNKNOWN;
 
         boolean redFrontUpright = isClusterPresentAndUpright(fiducials, RED_FRONT_TAG_IDS, true);
+
         boolean blueBackUpright = isClusterPresentAndUpright(fiducials, BLUE_BACK_TAG_IDS, true);
 
-        double redFrontTx = getClusterTx(fiducials, RED_FRONT_TAG_IDS);
-        double blueBackTx = getClusterTx(fiducials, BLUE_BACK_TAG_IDS);
-
         if (redFrontUpright) {
-            if (Math.abs(redFrontTx) <= CENTER_TOLERANCE_DEG) {
-                detectedQuadrant = Alliance.Quadrant.FRONT_RED;
-                detectedAlliance = Alliance.Color.RED;
-            } else if (redFrontTx < -CENTER_TOLERANCE_DEG) {
-                detectedQuadrant = Alliance.Quadrant.FRONT_BLUE;
-                detectedAlliance = Alliance.Color.BLUE;
+            ClusterCenterEstimate center = getClusterCenter(fiducials, RED_FRONT_TAG_IDS);
+
+            if (center != null) {
+                double redFrontTx = Math.toDegrees(Math.atan2(center.x, center.z));
+
+                if (Math.abs(redFrontTx) <= CENTER_TOLERANCE_DEG) {
+                    detectedQuadrant = Alliance.Quadrant.FRONT_RED;
+                    detectedAlliance = Alliance.Color.RED;
+                } else if (redFrontTx < -CENTER_TOLERANCE_DEG) {
+                    detectedQuadrant = Alliance.Quadrant.FRONT_BLUE;
+                    detectedAlliance = Alliance.Color.BLUE;
+                }
             }
+
         } else if (blueBackUpright) {
-            if (Math.abs(blueBackTx) <= CENTER_TOLERANCE_DEG) {
-                detectedQuadrant = Alliance.Quadrant.BACK_BLUE;
-                detectedAlliance = Alliance.Color.BLUE;
-            } else if (blueBackTx < -CENTER_TOLERANCE_DEG) {
-                detectedQuadrant = Alliance.Quadrant.BACK_RED;
-                detectedAlliance = Alliance.Color.RED;
+            ClusterCenterEstimate center = getClusterCenter(fiducials, BLUE_BACK_TAG_IDS);
+
+            if (center != null) {
+                double blueBackTx = Math.toDegrees(Math.atan2(center.x, center.z));
+
+                if (Math.abs(blueBackTx) <= CENTER_TOLERANCE_DEG) {
+                    detectedQuadrant = Alliance.Quadrant.BACK_BLUE;
+                    detectedAlliance = Alliance.Color.BLUE;
+
+                } else if (blueBackTx < -CENTER_TOLERANCE_DEG) {
+                    detectedQuadrant = Alliance.Quadrant.BACK_RED;
+                    detectedAlliance = Alliance.Color.RED;
+                }
             }
         }
 
@@ -289,6 +404,49 @@ public class LimelightClusterTracker {
             quadrantWindow.remove(0);
         }
     }
+
+    // ORIGINAL GEMINI
+//    private void evaluateDetection() {
+//        if (cachedResult == null || !cachedResult.isValid()) {
+//            return;
+//        }
+//
+//        List<FiducialResult> fiducials = cachedResult.getFiducialResults();
+//        Alliance.Color detectedAlliance = Alliance.Color.UNKNOWN;
+//        Alliance.Quadrant detectedQuadrant = Alliance.Quadrant.UNKNOWN;
+//
+//        boolean redFrontUpright = isClusterPresentAndUpright(fiducials, RED_FRONT_TAG_IDS, true);
+//        boolean blueBackUpright = isClusterPresentAndUpright(fiducials, BLUE_BACK_TAG_IDS, true);
+//
+//        double redFrontTx = getClusterTx(fiducials, RED_FRONT_TAG_IDS);
+//        double blueBackTx = getClusterTx(fiducials, BLUE_BACK_TAG_IDS);
+//
+//        if (redFrontUpright) {
+//            if (Math.abs(redFrontTx) <= CENTER_TOLERANCE_DEG) {
+//                detectedQuadrant = Alliance.Quadrant.FRONT_RED;
+//                detectedAlliance = Alliance.Color.RED;
+//            } else if (redFrontTx < -CENTER_TOLERANCE_DEG) {
+//                detectedQuadrant = Alliance.Quadrant.FRONT_BLUE;
+//                detectedAlliance = Alliance.Color.BLUE;
+//            }
+//        } else if (blueBackUpright) {
+//            if (Math.abs(blueBackTx) <= CENTER_TOLERANCE_DEG) {
+//                detectedQuadrant = Alliance.Quadrant.BACK_BLUE;
+//                detectedAlliance = Alliance.Color.BLUE;
+//            } else if (blueBackTx < -CENTER_TOLERANCE_DEG) {
+//                detectedQuadrant = Alliance.Quadrant.BACK_RED;
+//                detectedAlliance = Alliance.Color.RED;
+//            }
+//        }
+//
+//        allianceWindow.add(detectedAlliance);
+//        quadrantWindow.add(detectedQuadrant);
+//
+//        if (allianceWindow.size() > CONFIDENCE_WINDOW_SIZE) {
+//            allianceWindow.remove(0);
+//            quadrantWindow.remove(0);
+//        }
+//    }
 
     private void evaluateTracking() {
         if (cachedResult == null || !cachedResult.isValid()) {
@@ -318,26 +476,72 @@ public class LimelightClusterTracker {
      */
     public ClusterPositionResult getClusterPosition() {
         if (cachedResult == null || !cachedResult.isValid() || mode != Mode.TRACKING) {
-            return new ClusterPositionResult(false, 0.0);
+            return new ClusterPositionResult(false, 0.0, 0.0);
         }
 
-        List<FiducialResult> fiducials = cachedResult.getFiducialResults();
-        int[] tagIds = (trackedAlliance == Alliance.Color.RED) ? RED_FRONT_TAG_IDS : BLUE_BACK_TAG_IDS; // Default primary cluster
+        List<FiducialResult> fiducials =
+                cachedResult.getFiducialResults();
+
+        int[] tagIds = (trackedAlliance == Alliance.Color.RED) ? RED_FRONT_TAG_IDS : BLUE_BACK_TAG_IDS;
 
         boolean presentUpright = isClusterPresentAndUpright(fiducials, tagIds, true);
+
         if (!presentUpright) {
-            // Check secondary cluster for that alliance
             tagIds = (trackedAlliance == Alliance.Color.RED) ? RED_BACK_TAG_IDS : BLUE_FRONT_TAG_IDS;
             presentUpright = isClusterPresentAndUpright(fiducials, tagIds, true);
         }
 
         if (!presentUpright) {
-            return new ClusterPositionResult(false, 0.0);
+            return new ClusterPositionResult(false, 0.0, 0.0);
         }
 
-        double tx = getClusterTx(fiducials, tagIds);
-        return new ClusterPositionResult(true, tx);
+        // Reconstruct the cluster center.
+        ClusterCenterEstimate center = getClusterCenter(fiducials, tagIds);
+
+        if (center == null) {
+            return new ClusterPositionResult(false, 0.0, 0.0);
+        }
+
+        // Calculate horizontal angle in degrees.
+        double tx = Math.toDegrees(
+                Math.atan2(center.x, center.z)
+        );
+
+        // Calculate straight-line distance in meters.
+        double distanceMeters = Math.sqrt(center.x * center.x + center.z * center.z);
+
+        // Convert meters to inches.
+        double distanceInches = distanceMeters * 39.3701;
+
+        return new ClusterPositionResult(true, tx, distanceInches);
     }
+
+    // ORIGINAL GEMINI W/O DISTANCE
+//    public ClusterPositionResult getClusterPosition() {
+//        if (cachedResult == null || !cachedResult.isValid() || mode != Mode.TRACKING) {
+//            return new ClusterPositionResult(false, 0.0);
+//        }
+//
+//        List<FiducialResult> fiducials = cachedResult.getFiducialResults();
+//        int[] tagIds = (trackedAlliance == Alliance.Color.RED) ? RED_FRONT_TAG_IDS : BLUE_BACK_TAG_IDS; // Default primary cluster
+//
+//        boolean presentUpright = isClusterPresentAndUpright(fiducials, tagIds, true);
+//        if (!presentUpright) {
+//            // Check secondary cluster for that alliance
+//            tagIds = (trackedAlliance == Alliance.Color.RED) ? RED_BACK_TAG_IDS : BLUE_FRONT_TAG_IDS;
+//            presentUpright = isClusterPresentAndUpright(fiducials, tagIds, true);
+//        }
+//
+//        if (!presentUpright) {
+//            return new ClusterPositionResult(false, 0.0);
+//        }
+//
+//        double tx = getClusterTx(fiducials, tagIds);
+//        if (!Double.isFinite(tx)) {
+//            return new ClusterPositionResult(false, 0.0);
+//        }
+//        return new ClusterPositionResult(true, tx);
+//    }
 
     /**
      * 2.b) Tracks which cluster is upward for the selected alliance.
