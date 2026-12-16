@@ -41,7 +41,7 @@ public class CommandFactory {
 
             case "SetInitialPoseCommand":
                 if (args.size() < 3) throw new IllegalArgumentException("SetInitialPoseCommand requires [x, y, heading] arguments.");
-                double x = Double.parseDouble(args.get(0));
+                double x = resolveX(Double.parseDouble(args.get(0)), alliance);
                 double y = resolveY(Double.parseDouble(args.get(1)), alliance);
                 double heading = Double.parseDouble(args.get(2));
                 return new SetInitialPoseCommand(x, y, heading);
@@ -116,6 +116,13 @@ public class CommandFactory {
             return currentAlliance;
         }
         return Alliance.Color.valueOf(parseEnumName(arg));
+    }
+
+    /**
+     * Mirrors the X coordinate based on the current alliance.
+     */
+    private static double resolveX(double x, Alliance.Color alliance) {
+        return (alliance == Alliance.Color.RED) ? -x : x;
     }
 
     /**

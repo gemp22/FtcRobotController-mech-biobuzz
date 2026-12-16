@@ -111,8 +111,8 @@ public class MissionExecutor {
             if (p.length < 7) throw new MissionParseException("Point requires 7 values (x, y, moveSpeed, turnSpeed, followDist, slowRadians, slowAmount)", lineNum);
             
             return new CurvePoint(
-                Double.parseDouble(p[0].trim()),
-                y(Double.parseDouble(p[1].trim())), // Apply coordinate mirroring
+                x(Double.parseDouble(p[0].trim())), // Apply X coordinate mirroring
+                y(Double.parseDouble(p[1].trim())), // Apply Y coordinate mirroring
                 Double.parseDouble(p[2].trim()),
                 Double.parseDouble(p[3].trim()),
                 Double.parseDouble(p[4].trim()),
@@ -122,6 +122,10 @@ public class MissionExecutor {
         } catch (NumberFormatException e) {
             throw new MissionParseException("Invalid number format in point", lineNum);
         }
+    }
+
+    private double x(double val) {
+        return isRed ? -val : val;
     }
 
     private double y(double val) {
