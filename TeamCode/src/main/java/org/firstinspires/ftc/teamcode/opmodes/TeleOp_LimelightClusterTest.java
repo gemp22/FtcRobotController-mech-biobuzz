@@ -22,10 +22,8 @@ public class TeleOp_LimelightClusterTest extends OpMode {
         robot.init(hardwareMap);
         drivetrain = new Drivetrain(robot);
 
-        if (robot.limelight != null) {
-            clusterTracker = new LimelightClusterTracker(robot.limelight);
-            robot.limelight.start();
-        }
+        clusterTracker = new LimelightClusterTracker(robot.limelight);
+        robot.limelight.start();
 
         telemetry.addLine("--- Limelight Cluster Test Controls ---");
         telemetry.addLine("Left Stick: Drive | Right Stick: Turn");
@@ -81,6 +79,7 @@ public class TeleOp_LimelightClusterTest extends OpMode {
 
         if (clusterTracker != null) {
             telemetry.addData("Tracker Mode", clusterTracker.getMode());
+            telemetry.addData("Tracked Alliance", clusterTracker.getTrackedAlliance());
 
             switch (clusterTracker.getMode()) {
                 case DETECTING:

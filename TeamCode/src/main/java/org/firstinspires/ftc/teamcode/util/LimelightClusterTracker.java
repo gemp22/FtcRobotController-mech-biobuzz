@@ -10,6 +10,7 @@ import org.firstinspires.ftc.robotcore.external.navigation.YawPitchRollAngles;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * LimelightClusterTracker detects and tracks rows of 4 AprilTag clusters using a Limelight 3A camera.
@@ -121,6 +122,10 @@ public class LimelightClusterTracker {
         return mode;
     }
 
+    public Alliance.Color getTrackedAlliance() {
+        return trackedAlliance;
+    }
+
     /**
      * Starts alliance and quadrant detection. Switches Limelight pipeline to 0.
      */
@@ -159,6 +164,11 @@ public class LimelightClusterTracker {
             return;
         }
         cachedResult = limelight.getLatestResult();
+//        System.out.printf(Locale.US, "[%.3fs] LIMELIGHT_TRACKER update: mode=%s, resultValid=%s, fiducials=%d%n",
+//                System.currentTimeMillis() / 1000.0,
+//                mode,
+//                (cachedResult != null && cachedResult.isValid()),
+//                (cachedResult != null ? cachedResult.getFiducialResults().size() : 0));
 
         if (mode == Mode.DETECTING) {
             evaluateDetection();
@@ -203,6 +213,8 @@ public class LimelightClusterTracker {
     }
 
     private ClusterCenterEstimate getClusterCenter(List<FiducialResult> fiducials, int[] tagIds) {
+//        System.out.printf(Locale.US, "[%.3fs] LIMELIGHT_TRACKER getClusterCenter: looking for tagIds=%s in total fiducials=%d%n",
+//                System.currentTimeMillis() / 1000.0, java.util.Arrays.toString(tagIds), fiducials.size());
         // Physical horizontal offsets from the cluster center (meters).
         // Index 0: -6.5 in (-0.1651 m)
         // Index 1: -2.75 in (-0.06985 m)
@@ -236,6 +248,8 @@ public class LimelightClusterTracker {
 
             // Get the tag's 3D camera-space pose.
             Pose3D targetPose = tag.getTargetPoseCameraSpace();
+            System.out.printf(Locale.US, "[%.3fs]   -> matched tagID=%d at index=%d, targetPose=%s%n",
+                    System.currentTimeMillis() / 1000.0, tag.getFiducialId(), tagIndex, targetPose);
 
             if (targetPose == null ||
                     targetPose.getPosition() == null ||
@@ -475,6 +489,8 @@ public class LimelightClusterTracker {
      * 2.a) Tracks position of the cluster (tx in degrees angle).
      */
     public ClusterPositionResult getClusterPosition() {
+//        System.out.printf(Locale.US, "[%.3fs] LIMELIGHT_TRACKER getClusterPosition: mode=%s, trackedAlliance=%s, cachedValid=%s%n",
+//                System.currentTimeMillis() / 1000.0, mode, trackedAlliance, (cachedResult != null && cachedResult.isValid()));
         if (cachedResult == null || !cachedResult.isValid() || mode != Mode.TRACKING) {
             return new ClusterPositionResult(false, 0.0, 0.0);
         }
