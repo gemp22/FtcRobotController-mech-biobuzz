@@ -63,10 +63,10 @@ public class Subsystem_Test extends OpMode {
     private static final double TURRET_JOG_SCALE_INCREMENT = 0.05;
 
     // Turret PIDF increments (much smaller than the shooter's)
-    private static final double TURRET_P_INCREMENT = 0.00005;
+    private static final double TURRET_P_INCREMENT = 0.000001;
     private static final double TURRET_I_INCREMENT = 0.00002;
-    private static final double TURRET_D_INCREMENT = 0.00002;
-    private static final double TURRET_F_INCREMENT = 0.0005;
+    private static final double TURRET_D_INCREMENT = 0.000001;
+    private static final double TURRET_F_INCREMENT = 0.001;
 
     // 0 = INTAKE MOTOR, 1 = FEEDER MOTOR, 2 = SHOOTER MOTOR 1, 3 = SHOOTER MOTOR 2, 4 = FLOWER WEDGE LIFT, 5 = TURRET SERVO, 6 = HOOD SERVO
     private static final String[] MOTOR_NAMES = {
@@ -715,7 +715,7 @@ public class Subsystem_Test extends OpMode {
             }
         }
 
-        // Servo Presets & Manual Adjustments (Intake or Hood based on active selection)
+        // Servo Presets & Manual Adjustments (Hood, Turret, or Intake based on active selection)
         if (activeMotorIndex == 6 && shooter != null) {
             if (gamepad1.bWasPressed()) shooter.setHoodPosition(0.50); // HOOD_CLOSE
             if (gamepad1.yWasPressed()) shooter.setHoodPosition(0.44); // HOOD_MID
@@ -732,7 +732,9 @@ public class Subsystem_Test extends OpMode {
             if (Math.abs(hoodStick) > 0.05) {
                 shooter.incrementHoodPosition(hoodStick * 0.005);
             }
-        } else {
+        } else if (activeMotorIndex == 5 && turret != null) {
+            handleTurretMotion();
+        } else if (activeMotorIndex == 0 || activeMotorIndex == 1) {
             if (gamepad1.b) intake.setIntakePosition(Intake.IntakePosition.LOW);
             if (gamepad1.x) intake.setIntakePosition(Intake.IntakePosition.UP);
             if (gamepad1.y) intake.setIntakePosition(Intake.IntakePosition.MID);
@@ -810,7 +812,7 @@ public class Subsystem_Test extends OpMode {
 //            telemetry.addData("Beam 4", intake.isBeam4Blocked() ? "BLOCKED" : "CLEAR");
 //            telemetry.addData("Beam 5", intake.isBeam5Blocked() ? "BLOCKED" : "CLEAR");
 //            telemetry.addData("Beam 6", intake.isBeam6Blocked() ? "BLOCKED" : "CLEAR");
-            telemetry.addData("Overall Beam Status", intake.beamBroken() ? "BLOCKED (FEEDER STOPPED)" : "CLEAR");
+            telemetry.addData("Overall Beam Status", intake.topBeamBroken() ? "BLOCKED (FEEDER STOPPED)" : "CLEAR");
 
             telemetry.addLine("\n--- FLOWER WEDGE LIFT ---");
             if (wedge != null) {
@@ -1192,7 +1194,7 @@ public class Subsystem_Test extends OpMode {
 //        telemetry.addData("Beam 4", intake.isBeam4Blocked() ? "BLOCKED" : "CLEAR");
 //        telemetry.addData("Beam 5", intake.isBeam5Blocked() ? "BLOCKED" : "CLEAR");
 //        telemetry.addData("Beam 6", intake.isBeam6Blocked() ? "BLOCKED" : "CLEAR");
-        telemetry.addData("Overall Beam Status", intake.beamBroken() ? "BLOCKED (FEEDER STOPPED)" : "CLEAR");
+        telemetry.addData("Overall Beam Status", intake.topBeamBroken() ? "BLOCKED (FEEDER STOPPED)" : "CLEAR");
 
 
         FlowerWedge wedge = intake.getWedgeController();

@@ -73,7 +73,7 @@ public class Turret {
     private final TouchSensor zeroLimitSwitch;
     private Limelight3A limelight;
 
-    private final PIDController pidController = new PIDController(0.00005, 0.0000, 0.00014, 0.12);
+    private final PIDController pidController = new PIDController(0.00001, 0.00004, 0.000005, 0.09);
     private final ElapsedTime limelightTimer = new ElapsedTime();
 
 
@@ -92,8 +92,8 @@ public class Turret {
 
     // Power, deadband & tolerance parameters
     private double manualPower = 0.0;
-    private double minPower = 0.08; // Static friction / deadband compensation
-    private int tolerance = 3; // Ticks
+//    private double minPower = 0.08; // Static friction / deadband compensation
+    private int tolerance = 200; // Ticks
 
     // Limelight tracking state & tuning
     private double limelightKP = 0.018;
@@ -162,9 +162,9 @@ public class Turret {
                     double power = (tx * limelightKP) + (dError * limelightKD);
 
                     // Soft minPower application away from deadband
-                    if (Math.abs(power) < minPower && Math.abs(tx) > (limelightDeadbandDeg * 1.5)) {
-                        power = Math.copySign(minPower, power);
-                    }
+//                    if (Math.abs(power) < minPower && Math.abs(tx) > (limelightDeadbandDeg * 1.5)) {
+//                        power = Math.copySign(minPower, power);
+//                    }
 
                     power = applySoftwareLimitPower(currentPos, power);
 
@@ -199,9 +199,9 @@ public class Turret {
         if (Math.abs(error) > tolerance) {
             output = pidController.calculate(currentPos, targetPosition);
             // Minimum power to overcome CRServo deadband / friction
-            if (Math.abs(output) < minPower) {
-                output = Math.copySign(minPower, error);
-            }
+//            if (Math.abs(output) < minPower) {
+//                output = Math.copySign(minPower, error);
+//            }
         } else {
              pidController.calculate(currentPos, targetPosition);
         }
@@ -473,9 +473,9 @@ public class Turret {
     public double getkD() { return pidController.getD(); }
     public double getkF() { return pidController.getF(); }
 
-    public double getMinPower() { return minPower; }
-    public void setMinPower(double p) { minPower = Range.clip(p, 0.0, 1.0); }
-    public void incrementMinPower(double delta) { setMinPower(minPower + delta); }
+//    public double getMinPower() { return minPower; }
+//    public void setMinPower(double p) { minPower = Range.clip(p, 0.0, 1.0); }
+//    public void incrementMinPower(double delta) { setMinPower(minPower + delta); }
 
     public int getTolerance() { return tolerance; }
     public void setTolerance(int ticks) {
@@ -539,10 +539,10 @@ public class Turret {
         telemetry.addLine("\n--- PIDF TUNING & DRIVE POWER ---");
         telemetry.addData("Servo Drive Power", "%.3f", turretServo != null ? turretServo.getPower() : 0.0);
         telemetry.addData("Commanded Manual Power", "%.3f", manualPower);
-        telemetry.addData("PIDF Coefficients", "P: %.5f | I: %.5f | D: %.5f | F: %.5f",
+        telemetry.addData("PIDF Coefficients", "P: %.7f | I: %.7f | D: %.7f | F: %.7f",
                 pidController.getP(), pidController.getI(), pidController.getD(), pidController.getF());
         //telemetry.addData("PID Controller Output", "%.4f", pidController.calculate(currentPos, targetPosition));
-        telemetry.addData("Min Deadband Power", "%.3f", minPower);
+//        telemetry.addData("Min Deadband Power", "%.3f", minPower);
         telemetry.addData("Position Tolerance", "%d ticks", tolerance);
 
         telemetry.addLine("\n=== VISION & LIMELIGHT LIVE FEED ===");

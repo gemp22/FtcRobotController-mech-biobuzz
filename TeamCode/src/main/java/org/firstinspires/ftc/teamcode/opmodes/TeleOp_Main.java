@@ -335,7 +335,7 @@ public class TeleOp_Main extends OpMode {
             telemetry.addData("Intake Control Mode", intake.getIntakeControlMode());
             telemetry.addData("Intake RPM (Target / Actual)", "%.0f / %.0f", intake.getIntakeTargetRPM(), intake.getIntakeRPM());
             telemetry.addData("Feeder RPM (Target / Actual)", "%.0f / %.0f", intake.getFeederTargetRPM(), intake.getFeederRPM());
-            telemetry.addData("Beam Break Status", intake.beamBroken() ? "BLOCKED (FEEDER STOPPED)" : "CLEAR");
+            telemetry.addData("Beam Break Status", intake.topBeamBroken() ? "BLOCKED (FEEDER STOPPED)" : "CLEAR");
         }
 
         // --- SHOOTER & HOOD ---

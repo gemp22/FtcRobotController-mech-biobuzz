@@ -85,8 +85,8 @@ public class RobotHardware {
 
     public DigitalChannel feederBeamOne;
     public DigitalChannel feederBeamTwo;
-    public DigitalChannel beamSensorThree;
-    public DigitalChannel beamSensorFour;
+    public DigitalChannel feederBeamThree;
+    public DigitalChannel feederBeamFour;
     public DigitalChannel beamSensorFive;
     public DigitalChannel beamSensorSix;
 
@@ -137,8 +137,8 @@ public class RobotHardware {
 
         try { feederBeamOne = hardwareMap.get(DigitalChannel.class, BEAM_SENSOR_1_NAME); } catch (Exception ignored) {}
         try { feederBeamTwo = hardwareMap.get(DigitalChannel.class, BEAM_SENSOR_2_NAME); } catch (Exception ignored) {}
-        try { beamSensorThree = hardwareMap.get(DigitalChannel.class, BEAM_SENSOR_3_NAME);} catch (Exception ignored) {}
-        try { beamSensorFour = hardwareMap.get(DigitalChannel.class, BEAM_SENSOR_4_NAME); } catch (Exception ignored) {}
+        try { feederBeamThree = hardwareMap.get(DigitalChannel.class, BEAM_SENSOR_3_NAME);} catch (Exception ignored) {}
+        try { feederBeamFour = hardwareMap.get(DigitalChannel.class, BEAM_SENSOR_4_NAME); } catch (Exception ignored) {}
         try { beamSensorFive = hardwareMap.get(DigitalChannel.class, BEAM_SENSOR_5_NAME); } catch (Exception ignored) {}
         try { beamSensorSix = hardwareMap.get(DigitalChannel.class, BEAM_SENSOR_6_NAME); } catch (Exception ignored) {}
 

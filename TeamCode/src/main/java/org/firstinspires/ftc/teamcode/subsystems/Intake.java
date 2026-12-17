@@ -2,7 +2,6 @@ package org.firstinspires.ftc.teamcode.subsystems;
 
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
-import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.DigitalChannel;
 import com.qualcomm.robotcore.hardware.PIDFCoefficients;
 import com.qualcomm.robotcore.hardware.Servo;
@@ -88,6 +87,9 @@ public class Intake {
     private final DcMotorEx feederMotor;
     private final DigitalChannel beam1;
     private final DigitalChannel beam2;
+    private final DigitalChannel beam3;
+    private final DigitalChannel beam4;
+
 
 
     // --- STATE VARIABLES ---
@@ -134,6 +136,9 @@ public class Intake {
         this.intakeServo = robot.intakeServo;
         this.beam1 = robot.feederBeamOne;
         this.beam2 = robot.feederBeamTwo;
+        this.beam3 = robot.feederBeamThree;
+        this.beam4 = robot.feederBeamFour;
+
 
         if (this.intakeMotor != null) {
             this.intakeMotor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
@@ -151,6 +156,8 @@ public class Intake {
 
         if (this.beam1 != null) beam1.setMode(DigitalChannel.Mode.INPUT);
         if (this.beam2 != null) beam2.setMode(DigitalChannel.Mode.INPUT);
+        if (this.beam3 != null) beam3.setMode(DigitalChannel.Mode.INPUT);
+        if (this.beam4 != null) beam3.setMode(DigitalChannel.Mode.INPUT);
 
 
         this.intakeCamera = new HuskyLensUtil(robot);
@@ -181,7 +188,11 @@ public class Intake {
         if (feederControlMode == ControlMode.PID) {
             if (feederMotor != null) {
                 if (!shooting) {
-                    if (beamBroken()) {
+                    if (bottomBeamBroken()){
+                        double targetTicksPerSecond = (600 * TICKS_PER_REVOLUTION) / 60.0;
+                        feederMotor.setVelocity(targetTicksPerSecond);
+                    }
+                    if (topBeamBroken()) {
                         feederMotor.setPower(0);
                     } else {
                         if (feederTargetRPM == 0) {
@@ -229,7 +240,7 @@ public class Intake {
 
             double b1 = isBeam1Blocked() ? 5.0 : 0.0;
             double b2 = isBeam2Blocked() ? 4.0 : 0.0;
-            double bOverall = beamBroken() ? 3.0 : 0.0;
+            double bOverall = topBeamBroken() ? 3.0 : 0.0;
 
             plotClient.sendLineY2(time, b1, 7);
             plotClient.sendLineY2(time, b2, 8);
@@ -243,7 +254,7 @@ public class Intake {
             plotClient.sendKeyValue(time, "Feeder Actual RPM", String.format(Locale.US, "%.0f", getFeederRPM()));
             plotClient.sendKeyValue(time, "Beam 1 (Feeder 1)", isBeam1Blocked() ? "BLOCKED" : "CLEAR");
             plotClient.sendKeyValue(time, "Beam 2 (Feeder 2)", isBeam2Blocked() ? "BLOCKED" : "CLEAR");
-            plotClient.sendKeyValue(time, "Overall Beam Status", beamBroken() ? "BLOCKED (FEEDER STOPPED)" : "CLEAR");
+            plotClient.sendKeyValue(time, "Overall Beam Status", topBeamBroken() ? "BLOCKED (FEEDER STOPPED)" : "CLEAR");
             plotClient.sendKeyValue(time, "Intake Servo Ticks", String.format(Locale.US, "%.3f", currentIntakePostionTicks));
             plotClient.sendKeyValue(time, "Intake Preset", currentIntakePosition.toString());
             plotClient.sendKeyValue(time, "Lift Pos Ticks", String.valueOf(wedgeController.getLiftPosition()));
@@ -345,16 +356,14 @@ public class Intake {
     }
 
     public boolean getBeamBreak() {
-        return beamBroken();
+        return topBeamBroken();
     }
 
     public void shoot(boolean shoot) {
         shooting = shoot;
     }
 
-    public IntakePosition getIntakePosition() {
-        return currentIntakePosition;
-    }
+    public IntakePosition getIntakePosition() { return currentIntakePosition; }
 
     public boolean isBeam1Blocked() {
         return beam1 != null && !beam1.getState();
@@ -364,9 +373,13 @@ public class Intake {
         return beam2 != null && !beam2.getState();
     }
 
-    public boolean beamBroken() {
+    public boolean isBeam3Blocked() { return beam3 != null && !beam3.getState(); }
+    public boolean isBeam4Blocked() { return beam4 != null && !beam4.getState(); }
+
+    public boolean topBeamBroken() {
         return isBeam1Blocked() || isBeam2Blocked();
     }
+    public boolean bottomBeamBroken() { return isBeam3Blocked() || isBeam4Blocked(); }
 
     public void setIntakePositionTicks(double ticks) {
         intakeServo.setPosition(ticks);

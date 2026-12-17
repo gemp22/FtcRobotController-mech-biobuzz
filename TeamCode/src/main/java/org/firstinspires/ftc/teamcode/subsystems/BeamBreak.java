@@ -38,8 +38,8 @@ public class BeamBreak {
     public BeamBreak(RobotHardware robot) {
         this.beamSensorOne = robot.feederBeamOne;
         this.beamSensorTwo = robot.feederBeamTwo;
-        this.beamSensorThree = robot.beamSensorFour;
-        this.beamSensorFive = robot.beamSensorFive;
+        this.beamSensorThree = robot.feederBeamThree;
+        this.beamSensorFive = robot.feederBeamFour;
         this.beamSensorSix = robot.beamSensorSix;
 
         if (beamSensorOne != null) beamSensorOne.setMode(DigitalChannel.Mode.INPUT);
