@@ -35,6 +35,7 @@ public class TeleOp_LimelightClusterTest extends OpMode {
         telemetry.addLine("A: Start DETECTING (Pipeline 0)");
         telemetry.addLine("B: Track BLUE Alliance (Pipeline 1)");
         telemetry.addLine("Y: Track RED Alliance (Pipeline 2)");
+        telemetry.addLine("Left Bumper: Set Intake Position UP");
         telemetry.update();
     }
 
@@ -80,6 +81,10 @@ public class TeleOp_LimelightClusterTest extends OpMode {
             if (gamepad1.yWasPressed()) {
                 clusterTracker.setAllianceToTrack(Alliance.Color.RED);
             }
+        }
+
+        if (gamepad1.leftBumperWasPressed() && intake != null) {
+            intake.setIntakePosition(Intake.IntakePosition.UP);
         }
     }
 

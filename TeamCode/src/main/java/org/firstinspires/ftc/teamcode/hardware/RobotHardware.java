@@ -4,7 +4,6 @@ import com.qualcomm.hardware.dfrobot.HuskyLens;
 import com.qualcomm.hardware.limelightvision.Limelight3A;
 import com.qualcomm.hardware.lynx.LynxModule;
 import com.qualcomm.robotcore.hardware.CRServo;
-import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DigitalChannel;
 import com.qualcomm.robotcore.hardware.HardwareMap;
@@ -71,7 +70,7 @@ public class RobotHardware {
     // --- HARDWARE DEVICE OBJECTS ---
 
     // Drivetrain
-    public DcMotor frontLeftDrive;
+    public DcMotorEx frontLeftDrive;
     public DcMotorEx backLeftDrive;
     public DcMotorEx frontRightDrive;
     public DcMotorEx backRightDrive;
@@ -121,7 +120,7 @@ public class RobotHardware {
      */
     public void init(HardwareMap hardwareMap) {
         // Drivetrain
-        frontLeftDrive = hardwareMap.get(DcMotor.class, FRONT_LEFT_DRIVE_NAME);
+        frontLeftDrive = hardwareMap.get(DcMotorEx.class, FRONT_LEFT_DRIVE_NAME);
         backLeftDrive = hardwareMap.get(DcMotorEx.class, BACK_LEFT_DRIVE_NAME);
         frontRightDrive = hardwareMap.get(DcMotorEx.class, FRONT_RIGHT_DRIVE_NAME);
         backRightDrive = hardwareMap.get(DcMotorEx.class, BACK_RIGHT_DRIVE_NAME);

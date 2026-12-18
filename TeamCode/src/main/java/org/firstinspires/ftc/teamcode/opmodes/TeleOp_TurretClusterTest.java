@@ -1,0 +1,199 @@
+package org.firstinspires.ftc.teamcode.opmodes;
+
+import com.qualcomm.hardware.lynx.LynxModule;
+import com.qualcomm.robotcore.eventloop.opmode.OpMode;
+import com.qualcomm.robotcore.eventloop.opmode.Utility;
+import com.qualcomm.robotcore.hardware.DcMotor;
+import com.qualcomm.robotcore.util.ElapsedTime;
+import com.qualcomm.robotcore.util.MovingStatistics;
+
+import org.firstinspires.ftc.teamcode.hardware.RobotHardware;
+import org.firstinspires.ftc.teamcode.subsystems.Drivetrain;
+import org.firstinspires.ftc.teamcode.subsystems.Intake;
+import org.firstinspires.ftc.teamcode.subsystems.Turret;
+import org.firstinspires.ftc.teamcode.util.Alliance;
+import org.firstinspires.ftc.teamcode.util.LimelightClusterTracker;
+
+@Utility(name = "TeleOp Turret Limelight & Position Test")
+public class TeleOp_TurretClusterTest extends OpMode {
+
+    private Drivetrain drivetrain;
+    private Turret turret;
+    private Intake intake;
+    private RobotHardware robot;
+
+    private final ElapsedTime loopTimer = new ElapsedTime();
+    private final MovingStatistics loopTimes = new MovingStatistics(100);
+
+    // Turret PIDF increments
+    private static final double TURRET_P_INCREMENT = 0.000001;
+    private static final double TURRET_I_INCREMENT = 0.00002;
+    private static final double TURRET_D_INCREMENT = 0.0000001;
+    private static final double TURRET_F_INCREMENT = 0.001;
+
+    @Override
+    public void init() {
+        telemetry.addData("Status", "Initializing Turret Cluster & Position Test...");
+
+        robot = new RobotHardware();
+        robot.init(hardwareMap);
+        drivetrain = new Drivetrain(robot);
+        turret = new Turret(robot);
+        intake = new Intake(robot);
+
+        if (robot.frontRightDrive != null) {
+            robot.frontRightDrive.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
+        }
+
+        telemetry.addLine("--- Turret Test Controls ---");
+        telemetry.addLine("G1 Left Stick: Drive | G1 Right Stick: Turn");
+        telemetry.addLine("G1 X: Turret MANUAL mode");
+        telemetry.addLine("G1 A: Start Limelight DETECTING");
+        telemetry.addLine("G1 B: Track BLUE Alliance (LIMELIGHT_TRACKING)");
+        telemetry.addLine("G1 Y: Track RED Alliance (LIMELIGHT_TRACKING)");
+        telemetry.addLine("G1 Left Bumper: Set Intake Position UP");
+        telemetry.addLine("G2 D-Pad Up/Right/Left/Down: Turret 0° / 90° / -90° / 180°");
+        telemetry.addLine("G2 Y/A: Tune P | X/B: Tune I | R-Bump/Trig: Tune D | L-Bump/Trig: Tune F");
+        telemetry.addLine("G2 Left Stick X: Turret Manual Power");
+        telemetry.update();
+    }
+
+    @Override
+    public void start() {
+        intake.setIntakePosition(Intake.IntakePosition.UP);
+    }
+
+    @Override
+    public void loop() {
+        loopTimer.reset();
+
+        for (LynxModule module : robot.allHubs) {
+            module.clearBulkCache();
+        }
+
+        // 1. Update Subsystems
+        drivetrain.update();
+        turret.update();
+        intake.update();
+
+        // 2. Handle Controls
+        handleControls();
+
+        // 3. Telemetry
+        updateTelemetry();
+
+        loopTimes.add(loopTimer.nanoseconds());
+    }
+
+    private void handleControls() {
+        // Drivetrain control
+        drivetrain.drive(
+                -gamepad1.left_stick_y,
+                gamepad1.left_stick_x,
+                -gamepad1.right_stick_x
+        );
+
+        // Gamepad 1: Control Modes & Limelight Tracking & Intake UP
+        if (gamepad1.xWasPressed()) {
+            turret.setControlMode(Turret.ControlMode.MANUAL);
+            turret.setPower(0);
+        }
+        if (gamepad1.aWasPressed()) {
+            turret.startLimelightDetecting();
+            turret.setControlMode(Turret.ControlMode.LIMELIGHT_TRACKING);
+        }
+        if (gamepad1.bWasPressed()) {
+            turret.setLimelightAllianceToTrack(Alliance.Color.BLUE);
+            turret.startLimelightTracking();
+            turret.setControlMode(Turret.ControlMode.LIMELIGHT_TRACKING);
+        }
+        if (gamepad1.yWasPressed()) {
+            turret.setLimelightAllianceToTrack(Alliance.Color.RED);
+            turret.startLimelightTracking();
+            turret.setControlMode(Turret.ControlMode.LIMELIGHT_TRACKING);
+        }
+        if (gamepad1.leftBumperWasPressed()) {
+            intake.setIntakePosition(Intake.IntakePosition.UP);
+        }
+
+        // Gamepad 2: Position Presets (0°, 90°, -90°, 180°)
+        if (gamepad2.dpadUpWasPressed()) {
+            turret.setTargetAngleDeg(0.0);
+        }
+        if (gamepad2.dpadRightWasPressed()) {
+            turret.setTargetAngleDeg(90.0);
+        }
+        if (gamepad2.dpadLeftWasPressed()) {
+            turret.setTargetAngleDeg(-90.0);
+        }
+        if (gamepad2.dpadDownWasPressed()) {
+            turret.setTargetAngleDeg(180.0);
+        }
+
+        // Gamepad 2: Turret PID Tuning (Y/A for P, X/B for I, R-Bump/Trig for D, L-Bump/Trig for F)
+        if (gamepad2.yWasPressed()) turret.incrementP(TURRET_P_INCREMENT);
+        if (gamepad2.aWasPressed()) turret.incrementP(-TURRET_P_INCREMENT);
+        if (gamepad2.xWasPressed()) turret.incrementI(TURRET_I_INCREMENT);
+        if (gamepad2.bWasPressed()) turret.incrementI(-TURRET_I_INCREMENT);
+        if (gamepad2.rightBumperWasPressed()) turret.incrementD(TURRET_D_INCREMENT);
+        if (gamepad2.rightTriggerWasPressed()) turret.incrementD(-TURRET_D_INCREMENT);
+        if (gamepad2.leftBumperWasPressed()) turret.incrementF(TURRET_F_INCREMENT);
+        if (gamepad2.leftTriggerWasPressed()) turret.incrementF(-TURRET_F_INCREMENT);
+
+        double manualStick = gamepad2.left_stick_x;
+        if (Math.abs(manualStick) > 0.05) {
+            turret.setPower(manualStick);
+        }
+    }
+
+    private void updateTelemetry() {
+        telemetry.addData("Loop (Hz)", "%.1f", 1 / (loopTimes.getMean() / 1e9));
+        telemetry.addData("Drivetrain Busy", drivetrain.isBusy());
+
+        telemetry.addData("Turret Control Mode", turret.getControlMode());
+        telemetry.addData("Turret Current Pos", "%d ticks (%.1f deg)", turret.getTurretPosition(), turret.getTurretAngleDeg());
+        telemetry.addData("Turret Target Pos", "%d ticks", turret.getTargetPosition());
+        telemetry.addData("Turret At Target?", turret.atTarget());
+        telemetry.addData("Turret PIDF", "P:%.6f, I:%.6f, D:%.7f, F:%.3f",
+                turret.getkP(), turret.getkI(), turret.getkD(), turret.getkF());
+
+        telemetry.addData("Intake Position Preset", intake.getIntakePosition());
+
+        LimelightClusterTracker tracker = turret.getClusterTracker();
+        if (tracker != null) {
+            telemetry.addData("Tracker Mode", tracker.getMode());
+            telemetry.addData("Tracked Alliance", tracker.getTrackedAlliance());
+
+            switch (tracker.getMode()) {
+                case DETECTING:
+                    LimelightClusterTracker.DetectionResult detection = tracker.getDetectionResult();
+                    telemetry.addData("Detected Alliance", detection.getAlliance());
+                    telemetry.addData("Detected Quadrant", detection.getQuadrant());
+                    telemetry.addData("Confident?", detection.isConfident());
+                    break;
+                case TRACKING:
+                    LimelightClusterTracker.ClusterPositionResult pos = tracker.getClusterPosition();
+                    telemetry.addData("Cluster Valid", pos.isValid());
+                    telemetry.addData("Cluster TX (deg)", "%.2f", pos.getTx());
+                    telemetry.addData("Cluster Dist (inch)", "%.2f", pos.getDistanceInches());
+                    telemetry.addData("Upward Cluster", tracker.getUpwardCluster());
+                    break;
+                case OFF:
+                default:
+                    telemetry.addLine("Tracker is OFF.");
+                    break;
+            }
+        } else {
+            telemetry.addLine("ERROR: Limelight hardware not found!");
+        }
+
+        telemetry.update();
+    }
+
+    @Override
+    public void stop() {
+        drivetrain.stop();
+        turret.stop();
+        intake.stop();
+    }
+}

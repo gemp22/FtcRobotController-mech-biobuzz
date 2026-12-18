@@ -6,11 +6,12 @@ import com.qualcomm.robotcore.hardware.CRServo;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.TouchSensor;
-import com.qualcomm.robotcore.util.ElapsedTime;
 import com.qualcomm.robotcore.util.Range;
 
 import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.firstinspires.ftc.teamcode.hardware.RobotHardware;
+import org.firstinspires.ftc.teamcode.util.Alliance;
+import org.firstinspires.ftc.teamcode.util.LimelightClusterTracker;
 import org.firstinspires.ftc.teamcode.util.PIDController;
 
 import org.firstinspires.ftc.vision.apriltag.AprilTagClusterDetection;
@@ -21,16 +22,15 @@ import org.firstinspires.ftc.vision.apriltag.AprilTagSingleDetection;
 import java.util.List;
 
 /**
- - The Turret subsystem manages rotary positioning of the turret using a CRServo
- - and an encoder with PID/PIDF control and vision tracking.
- - Testing and tuning helpers are grouped at the bottom while calibration is still in progress.
+ * The Turret subsystem manages rotary positioning of the turret using a CRServo
+ * and an encoder with PID/PIDF control and vision tracking via LimelightClusterTracker.
  */
 public class Turret {
 
     // --- ENUMS & CONSTANTS ---
 
     /**
-     - Enumeration representing the active control mode of the turret.
+     * Enumeration representing the active control mode of the turret.
      */
     public enum ControlMode {
         MANUAL,
@@ -39,7 +39,15 @@ public class Turret {
     }
 
     /**
-     - Enumeration representing selectable BIOBUZZ AprilTag cluster targets.
+     * Sub-modes / tracking source for LIMELIGHT_TRACKING.
+     */
+    public enum TrackingSource {
+        LIMELIGHT,
+        ODOMETRY
+    }
+
+    /**
+     * Enumeration representing selectable BIOBUZZ AprilTag cluster targets.
      */
     public enum AprilTags {
         RED_FAR,
@@ -72,15 +80,17 @@ public class Turret {
     private final DcMotorEx turretEncoder;
     private final TouchSensor zeroLimitSwitch;
     private Limelight3A limelight;
+    private final LimelightClusterTracker clusterTracker;
 
-    private final PIDController pidController = new PIDController(0.00001, 0.00004, 0.000005, 0.09);
-    private final ElapsedTime limelightTimer = new ElapsedTime();
+//    private final PIDController pidController = new PIDController(0.00001, 0.00004, 0.000005, 0.09);
+    private final PIDController pidController = new PIDController(0.000037, 0.00000, 0.000000, 0.09);
 
 
     // --- STATE VARIABLES ---
 
     // Subsystem & vision state
     private ControlMode controlMode = ControlMode.MANUAL;
+    private TrackingSource trackingSource = TrackingSource.LIMELIGHT;
     private AprilTags selectedCluster = AprilTags.BLUE_NEAR;
 
     // Position & inversion state
@@ -92,31 +102,27 @@ public class Turret {
 
     // Power, deadband & tolerance parameters
     private double manualPower = 0.0;
-//    private double minPower = 0.08; // Static friction / deadband compensation
-    private int tolerance = 200; // Ticks
+    private int tolerance = 400; // Ticks
 
     // Limelight tracking state & tuning
     private double limelightKP = 0.018;
     private double limelightKD = 0.003;
     private double limelightDeadbandDeg = 1.0;
-    private double lastTx = 0.0;
 
 
     // --- CONSTRUCTOR ---
 
     /**
-     - Constructs the Turret subsystem and maps hardware components from RobotHardware.
-     - @param robot The initialized RobotHardware instance containing hardware mappings.
+     * Constructs the Turret subsystem and maps hardware components from RobotHardware.
+     * @param robot The initialized RobotHardware instance containing hardware mappings.
      */
     public Turret(RobotHardware robot) {
         this.turretServo = robot.turretServo;
         this.turretEncoder = robot.turretEncoder;
         this.zeroLimitSwitch = robot.turretTouchSensor;
 
-        if (this.turretEncoder != null) {
-            this.turretEncoder.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
-            this.encoderOffset = this.turretEncoder.getCurrentPosition();
-        }
+        this.turretEncoder.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
+        this.encoderOffset = this.turretEncoder.getCurrentPosition();
 
         pidController.setOutputBounds(-1.0, 1.0);
         pidController.setTolerance(tolerance);
@@ -125,6 +131,9 @@ public class Turret {
         if (this.limelight != null) {
             this.limelight.pipelineSwitch(0);
             this.limelight.start();
+            this.clusterTracker = new LimelightClusterTracker(robot.limelight);
+        } else {
+            this.clusterTracker = null;
         }
     }
 
@@ -132,9 +141,13 @@ public class Turret {
     // --- SUBSYSTEM LIFECYCLE & UPDATE METHODS ---
 
     /**
-     - Periodic update method. Re-zeros on the center limit switch edge and runs tracking, manual, or PID control.
+     * Periodic update method. Re-zeros on the center limit switch edge and runs tracking, manual, or PID control.
      */
     public void update() {
+        if (clusterTracker != null) {
+            clusterTracker.update();
+        }
+
         boolean isZeroSwitchPressed = isZeroSwitchPressed();
         // Re-zero on rising edge since the switch sits at the center and does not stop rotation
         if (isZeroSwitchPressed && !wasZeroSwitchPressed) {
@@ -145,43 +158,21 @@ public class Turret {
         int currentPos = getTurretPosition();
         targetPosition = clampPositionTicks(targetPosition);
 
-        // 1. Limelight tracking
-        if (controlMode == ControlMode.LIMELIGHT_TRACKING && limelight != null) {
-            LLResult result = limelight.getLatestResult();
-            if (result != null && result.isValid()) {
-                double tx = result.getTx(); // Horizontal angle error in degrees
-
-                if (Math.abs(tx) > limelightDeadbandDeg) {
-                    double dt = limelightTimer.seconds();
-                    limelightTimer.reset();
-
-                    double dError = (dt > 0.001) ? (tx - lastTx) / dt : 0.0;
-                    lastTx = tx;
-
-                    // PD control output (Proportional error + Derivative braking)
-                    double power = (tx * limelightKP) + (dError * limelightKD);
-
-                    // Soft minPower application away from deadband
-//                    if (Math.abs(power) < minPower && Math.abs(tx) > (limelightDeadbandDeg * 1.5)) {
-//                        power = Math.copySign(minPower, power);
-//                    }
-
-                    power = applySoftwareLimitPower(currentPos, power);
-
-                    if (turretServo != null) {
-                        turretServo.setPower(Range.clip(power, -1.0, 1.0));
-                    }
-                    return;
+        // 1. Limelight tracking using LimelightClusterTracker
+        if (controlMode == ControlMode.LIMELIGHT_TRACKING) {
+            if (trackingSource == TrackingSource.LIMELIGHT && clusterTracker != null) {
+                LimelightClusterTracker.ClusterPositionResult pos = clusterTracker.getClusterPosition();
+                if (pos != null && pos.isValid()) {
+                    double tx = pos.getTx();
+                    targetPosition = currentPos + (int) Math.round(tx * TICKS_PER_DEGREE);
+                    targetPosition = clampPositionTicks(targetPosition);
+                    pidController.setTarget(targetPosition);
                 } else {
-                    lastTx = tx;
-                    limelightTimer.reset();
-                    if (turretServo != null) turretServo.setPower(0.0);
-                    return;
+                    // Hold current position when position is not valid
+                    // TODO: Implement odometry-based fallback when Limelight result is not valid
                 }
             } else {
-                limelightTimer.reset();
-                if (turretServo != null) turretServo.setPower(0.0);
-                return;
+                // TODO: Implement odometry-based fallback when trackingSource == ODOMETRY
             }
         }
 
@@ -192,19 +183,16 @@ public class Turret {
             return;
         }
 
-        // 3. PID position control output to CRServo
+        // 3. PID position control output to CRServo (used by POSITION and LIMELIGHT_TRACKING)
         int error = targetPosition - currentPos;
         double output = 0.0;
 
-        if (Math.abs(error) > tolerance) {
-            output = pidController.calculate(currentPos, targetPosition);
-            // Minimum power to overcome CRServo deadband / friction
-//            if (Math.abs(output) < minPower) {
-//                output = Math.copySign(minPower, error);
-//            }
-        } else {
-             pidController.calculate(currentPos, targetPosition);
-        }
+//        if (Math.abs(error) > tolerance) {
+//            output = pidController.calculate(currentPos, targetPosition);
+//        } else {
+//             pidController.calculate(currentPos, targetPosition);
+//        }
+        output = pidController.calculate(currentPos, targetPosition);
 
         output = applySoftwareLimitPower(currentPos, output);
 
@@ -214,7 +202,7 @@ public class Turret {
     }
 
     /**
-     - Stops turret motion and clears manual power.
+     * Stops turret motion and clears manual power.
      */
     public void stop() {
         manualPower = 0.0;
@@ -235,6 +223,14 @@ public class Turret {
         return controlMode;
     }
 
+    public void setTrackingSource(TrackingSource source) {
+        this.trackingSource = source;
+    }
+
+    public TrackingSource getTrackingSource() {
+        return trackingSource;
+    }
+
     public boolean isManualMode() {
         return controlMode == ControlMode.MANUAL;
     }
@@ -244,6 +240,36 @@ public class Turret {
         if (limelight != null) {
             limelight.start();
         }
+    }
+
+    // --- LimelightClusterTracker public exposure methods ---
+
+    public void startLimelightDetecting() {
+        if (clusterTracker != null) {
+            clusterTracker.startDetecting();
+        }
+    }
+
+    public void setLimelightAllianceToTrack(Alliance.Color alliance) {
+        if (clusterTracker != null) {
+            clusterTracker.setAllianceToTrack(alliance);
+        }
+    }
+
+    public LimelightClusterTracker.ClusterPositionResult getLimelightClusterPosition() {
+        return clusterTracker != null ? clusterTracker.getClusterPosition() : new LimelightClusterTracker.ClusterPositionResult(false, 0.0, 0.0);
+    }
+
+    public LimelightClusterTracker.UpwardCluster getLimelightUpwardCluster() {
+        return clusterTracker != null ? clusterTracker.getUpwardCluster() : LimelightClusterTracker.UpwardCluster.UNKNOWN;
+    }
+
+    public LimelightClusterTracker.DetectionResult getLimelightDetectionResult() {
+        return clusterTracker != null ? clusterTracker.getDetectionResult() : new LimelightClusterTracker.DetectionResult(Alliance.Color.UNKNOWN, Alliance.Quadrant.UNKNOWN);
+    }
+
+    public LimelightClusterTracker getClusterTracker() {
+        return clusterTracker;
     }
 
     // AprilTag cluster selection & tracking state
@@ -304,6 +330,12 @@ public class Turret {
     }
 
     public boolean hasTarget() {
+        if (clusterTracker != null) {
+            LimelightClusterTracker.ClusterPositionResult pos = clusterTracker.getClusterPosition();
+            if (pos != null && pos.isValid()) {
+                return true;
+            }
+        }
         if (limelight == null) return false;
         LLResult result = limelight.getLatestResult();
         return result != null && result.isValid();
@@ -315,6 +347,11 @@ public class Turret {
         this.targetPosition = clampPositionTicks(target);
         this.pidController.setTarget(this.targetPosition);
         this.pidController.reset();
+    }
+
+    public void setTargetAngleDeg(double angleDeg) {
+        int targetTicks = (int) Math.round(angleDeg * TICKS_PER_DEGREE);
+        setTargetPosition(targetTicks);
     }
 
     public int getTargetPosition() {
@@ -414,15 +451,12 @@ public class Turret {
     }
 
     public int getRawEncoderPosition() {
-        return (turretEncoder != null) ? turretEncoder.getCurrentPosition() : 0;
+        return turretEncoder.getCurrentPosition();
     }
 
     public int getTurretPosition() {
-        if (turretEncoder != null) {
-            int delta = turretEncoder.getCurrentPosition() - encoderOffset;
-            return isEncoderInverted ? -delta : delta;
-        }
-        return 0;
+        int delta = turretEncoder.getCurrentPosition() - encoderOffset;
+        return isEncoderInverted ? -delta : delta;
     }
 
     public double getTurretAngleDeg() {
@@ -430,9 +464,7 @@ public class Turret {
     }
 
     public void resetEncoders() {
-        if (turretEncoder != null) {
-            encoderOffset = turretEncoder.getCurrentPosition();
-        }
+        encoderOffset = turretEncoder.getCurrentPosition();
         pidController.reset();
     }
 
@@ -472,10 +504,6 @@ public class Turret {
     public double getkI() { return pidController.getI(); }
     public double getkD() { return pidController.getD(); }
     public double getkF() { return pidController.getF(); }
-
-//    public double getMinPower() { return minPower; }
-//    public void setMinPower(double p) { minPower = Range.clip(p, 0.0, 1.0); }
-//    public void incrementMinPower(double delta) { setMinPower(minPower + delta); }
 
     public int getTolerance() { return tolerance; }
     public void setTolerance(int ticks) {
@@ -521,18 +549,17 @@ public class Turret {
 
         telemetry.addLine("\n=== TURRET SUBSYSTEM DIAGNOSTICS ===");
         telemetry.addData("Turret Control Mode", controlMode);
+        telemetry.addData("Tracking Source", trackingSource);
         telemetry.addData("Turret Servo Status", turretServo != null ? "CONNECTED" : "NOT FOUND");
         telemetry.addData("Turret Encoder Status", turretEncoder != null ? "FOUND (" + turretEncoder.getDeviceName() + ")" : "NOT FOUND");
         telemetry.addData("Zero Limit Switch", zeroLimitSwitch != null ? (isZeroSwitchPressed() ? "PRESSED" : "RELEASED") : "NOT FOUND");
-        telemetry.addData("Turret Inverted Flags", "Servo: %s | Encoder: %s",
-                isServoInverted ? "INVERTED" : "NORMAL", isEncoderInverted ? "INVERTED" : "NORMAL");
 
         telemetry.addLine("\n--- POSITION & TARGETING ---");
-        telemetry.addData("Travel Limits", "±%.0f deg (±%d ticks)", MAX_ANGLE_DEG, MAX_POSITION_TICKS);
         telemetry.addData("Target Position", "%d ticks (%.1f deg)", targetPosition, targetDeg);
         telemetry.addData("Current Position", "%d ticks (%.1f deg)", currentPos, currentDeg);
         telemetry.addData("Position Error", "%d ticks (%.1f deg)", error, errorDeg);
         telemetry.addData("Target Reached", atTarget() ? "YES (within tolerance)" : "NO (moving)");
+
         telemetry.addData("Raw Encoder Value", getRawEncoderPosition());
         telemetry.addData("Encoder Zero Offset", encoderOffset);
 
@@ -540,28 +567,19 @@ public class Turret {
         telemetry.addData("Servo Drive Power", "%.3f", turretServo != null ? turretServo.getPower() : 0.0);
         telemetry.addData("Commanded Manual Power", "%.3f", manualPower);
         telemetry.addData("PIDF Coefficients", "P: %.7f | I: %.7f | D: %.7f | F: %.7f",
-                pidController.getP(), pidController.getI(), pidController.getD(), pidController.getF());
-        //telemetry.addData("PID Controller Output", "%.4f", pidController.calculate(currentPos, targetPosition));
-//        telemetry.addData("Min Deadband Power", "%.3f", minPower);
+                        pidController.getP(), pidController.getI(), pidController.getD(), pidController.getF());
         telemetry.addData("Position Tolerance", "%d ticks", tolerance);
 
         telemetry.addLine("\n=== VISION & LIMELIGHT LIVE FEED ===");
-        telemetry.addData("Active Cluster Target", selectedCluster);
         telemetry.addData("Limelight Hardware", limelight != null ? "CONNECTED" : "NOT FOUND");
-        telemetry.addData("Limelight Tuning", "KP: %.4f | KD: %.4f | Deadband: %.1f deg",
-                limelightKP, limelightKD, limelightDeadbandDeg);
-
-        if (limelight != null) {
-            LLResult result = limelight.getLatestResult();
-            if (result != null && result.isValid()) {
-                telemetry.addData("Limelight Target Found", "YES");
-                telemetry.addData("  > tx (Horiz Error)", "%.2f deg", result.getTx());
-                telemetry.addData("  > ty (Vert Angle)", "%.2f deg", result.getTy());
-                telemetry.addData("  > ta (Target Area)", "%.2f %%", result.getTa());
-                telemetry.addData("  > Latency", "%.1f ms", result.getCaptureLatency() + result.getTargetingLatency());
-            } else {
-                telemetry.addData("Limelight Target Found", "NO / SEARCHING...");
-            }
+        if (clusterTracker != null) {
+            LimelightClusterTracker.ClusterPositionResult pos = clusterTracker.getClusterPosition();
+            telemetry.addData("Cluster Tracker Mode", clusterTracker.getMode());
+            telemetry.addData("Tracked Alliance", clusterTracker.getTrackedAlliance());
+            telemetry.addData("Cluster Valid", pos.isValid());
+            telemetry.addData("Cluster TX", "%.2f deg", pos.getTx());
+            telemetry.addData("Cluster Dist", "%.2f in", pos.getDistanceInches());
+            telemetry.addData("Upward Cluster", clusterTracker.getUpwardCluster());
         }
     }
 }
