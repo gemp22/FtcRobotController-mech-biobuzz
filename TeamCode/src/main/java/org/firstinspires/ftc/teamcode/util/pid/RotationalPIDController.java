@@ -1,4 +1,4 @@
-package org.firstinspires.ftc.teamcode.util;
+package org.firstinspires.ftc.teamcode.util.pid;
 
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.util.ElapsedTime;
@@ -275,4 +275,47 @@ public class RotationalPIDController {
     public double getLastMotorPower() {
         return lastMotorPower;
     }
+
+    // --- Unified methods for Turret compatibility ---
+    public void setPIDF(double kP, double kI, double kD, double kF) {
+        setPIDFCoefficients(kP, kI, kD, kF);
+    }
+
+    public void setP(double p) {
+        setPIDFCoefficients(p, getkI(), getkD(), getkF());
+    }
+
+    public void setI(double i) {
+        setPIDFCoefficients(getkP(), i, getkD(), getkF());
+    }
+
+    public void setD(double d) {
+        setPIDFCoefficients(getkP(), getkI(), d, getkF());
+    }
+
+    public void setF(double f) {
+        setPIDFCoefficients(getkP(), getkI(), getkD(), f);
+    }
+
+    public double getP() {
+        return getkP();
+    }
+
+    public double getI() {
+        return getkI();
+    }
+
+    public double getD() {
+        return getkD();
+    }
+
+    public double getF() {
+        return getkF();
+    }
+
+    public void setOutputBounds(double minOutput, double maxOutput) {
+        setAsymmetricPowerLimits(Math.abs(minOutput), Math.abs(maxOutput));
+    }
+
+
 }

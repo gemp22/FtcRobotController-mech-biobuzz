@@ -1,11 +1,7 @@
-package org.firstinspires.ftc.teamcode.util;
+package org.firstinspires.ftc.teamcode.util.pid;
 
 import com.qualcomm.robotcore.util.ElapsedTime;
 import com.qualcomm.robotcore.util.Range;
-
-import org.firstinspires.ftc.teamcode.commands.CommandScheduler;
-
-import java.util.Locale;
 
 /**
  * A general-purpose PIDF (Proportional, Integral, Derivative, Feedforward) Controller.
