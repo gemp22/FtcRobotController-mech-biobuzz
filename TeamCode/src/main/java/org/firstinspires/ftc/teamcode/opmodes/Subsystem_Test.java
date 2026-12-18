@@ -217,7 +217,7 @@ public class Subsystem_Test extends OpMode {
             hoodTestPosition = shooter.getHoodPosition();
         }
 
-
+        intake.setIntakePosition(Intake.IntakePosition.LOW);
 
         telemetry.clearAll();
     }

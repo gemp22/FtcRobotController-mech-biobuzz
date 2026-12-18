@@ -5,6 +5,7 @@ import com.qualcomm.robotcore.eventloop.opmode.Utility;
 
 import org.firstinspires.ftc.teamcode.hardware.RobotHardware;
 import org.firstinspires.ftc.teamcode.subsystems.Drivetrain;
+import org.firstinspires.ftc.teamcode.subsystems.Intake;
 import org.firstinspires.ftc.teamcode.util.Alliance;
 import org.firstinspires.ftc.teamcode.util.LimelightClusterTracker;
 
@@ -12,6 +13,8 @@ import org.firstinspires.ftc.teamcode.util.LimelightClusterTracker;
 public class TeleOp_LimelightClusterTest extends OpMode {
 
     private Drivetrain drivetrain;
+
+    private Intake intake;
     private LimelightClusterTracker clusterTracker;
 
     @Override
@@ -21,6 +24,7 @@ public class TeleOp_LimelightClusterTest extends OpMode {
         RobotHardware robot = new RobotHardware();
         robot.init(hardwareMap);
         drivetrain = new Drivetrain(robot);
+        intake = new Intake(robot);
 
         if (robot.limelight != null) {
             clusterTracker = new LimelightClusterTracker(robot.limelight);
@@ -34,6 +38,11 @@ public class TeleOp_LimelightClusterTest extends OpMode {
         telemetry.addLine("B: Track BLUE Alliance (Pipeline 1)");
         telemetry.addLine("Y: Track RED Alliance (Pipeline 2)");
         telemetry.update();
+    }
+
+    @Override
+    public void start() {
+        intake.setIntakePosition(Intake.IntakePosition.UP);
     }
 
     @Override
