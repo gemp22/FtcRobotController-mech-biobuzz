@@ -6,6 +6,7 @@ import com.qualcomm.robotcore.hardware.CRServo;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.TouchSensor;
+import com.qualcomm.robotcore.util.ElapsedTime;
 import com.qualcomm.robotcore.util.Range;
 
 import org.firstinspires.ftc.robotcore.external.Telemetry;
@@ -13,7 +14,7 @@ import org.firstinspires.ftc.teamcode.hardware.RobotHardware;
 import org.firstinspires.ftc.teamcode.util.Alliance;
 import org.firstinspires.ftc.teamcode.util.LimelightClusterTracker;
 import org.firstinspires.ftc.teamcode.util.UdpClientPlot;
-import org.firstinspires.ftc.teamcode.util.pid.PIDController;
+import org.firstinspires.ftc.teamcode.util.pid.PIDFVController;
 
 import org.firstinspires.ftc.vision.apriltag.AprilTagClusterDetection;
 import org.firstinspires.ftc.vision.apriltag.AprilTagDetection;
@@ -25,7 +26,7 @@ import java.util.Locale;
 
 /**
  * The Turret subsystem manages rotary positioning of the turret using a CRServo
- * and an encoder with PID/PIDF control and vision tracking via LimelightClusterTracker.
+ * and an encoder with PIDFV control and vision tracking via LimelightClusterTracker.
  * Position and target values are in angle degrees.
  */
 public class Turret {
@@ -85,7 +86,9 @@ public class Turret {
     private Limelight3A limelight;
     private final LimelightClusterTracker clusterTracker;
 
-    private final PIDController pidController = new PIDController(0.000037, 0.00000, 0.000000, 0.09);
+    private final PIDFVController pidController = new PIDFVController(0.0000, 0.0, 0.0000, 0.08, 0.001);
+    private final ElapsedTime velocityTimer = new ElapsedTime();
+    private double lastTargetPosition = 0.0;
 
 
     // --- STATE VARIABLES ---
@@ -104,7 +107,7 @@ public class Turret {
 
     // Power, deadband & tolerance parameters (in degrees)
     private double manualPower = 0.0;
-    private double tolerance = 2.0; // Degrees
+    private double tolerance = 3.0; // Degrees
 
     // Debugging (UDP plot client)
     private boolean isDebugEnabled = false;
@@ -132,8 +135,9 @@ public class Turret {
         this.turretEncoder.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
         this.encoderOffset = this.turretEncoder.getCurrentPosition();
 
-        pidController.setOutputBounds(-1.0, 1.0);
-        pidController.setTolerance(tolerance);
+        pidController.setInputRangePID(MIN_ANGLE_DEG, MAX_ANGLE_DEG);
+        pidController.setOutputRangePID(-1.0, 1.0);
+        pidController.setThresholdValuePID(tolerance / (MAX_ANGLE_DEG - MIN_ANGLE_DEG) * 100.0);
 
         this.limelight = robot.limelight;
         this.limelight.pipelineSwitch(0);
@@ -170,7 +174,7 @@ public class Turret {
                     targetPosition = currentPos + tx;
 //                    targetPosition = currentPos - tx;
                     targetPosition = clampPositionDeg(targetPosition);
-                    pidController.setTarget(targetPosition);
+                    pidController.setSetPointPID(targetPosition);
                 } else {
                     // Hold current position when position is not valid
                 }
@@ -180,23 +184,20 @@ public class Turret {
         } else if (controlMode == ControlMode.ODO_TRACKING) {
             double angleToHive = drivetrain.getAngleToHive(trackedAlliance);
             targetPosition = clampPositionDeg(angleToHive);
-            pidController.setTarget(targetPosition);
+            pidController.setSetPointPID(targetPosition);
         }
 
-        /*
-        // BACKUP CODE: Old getClusterPosition code (with Z)
-        if (controlMode == ControlMode.LIMELIGHT_TRACKING) {
-            if (trackingSource == TrackingSource.LIMELIGHT && clusterTracker != null) {
-                LimelightClusterTracker.ClusterPositionResult posBackup = clusterTracker.getClusterPosition();
-                if (posBackup != null && posBackup.isValid()) {
-                    double tx = posBackup.getTx();
-                    targetPosition = currentPos + tx;
-                    targetPosition = clampPositionDeg(targetPosition);
-                    pidController.setTarget(targetPosition);
-                }
-            }
-        }
-        */
+        // Calculate target velocity (setpoint rate) for PIDFVController velocity feedforward
+        double targetDelta = targetPosition - lastTargetPosition;
+        while (targetDelta > 180.0) targetDelta -= 360.0;
+        while (targetDelta <= -180.0) targetDelta += 360.0;
+
+        double dt = velocityTimer.seconds();
+        velocityTimer.reset();
+        if (dt <= 0.0 || dt > 1.0) dt = 0.001;
+
+        double targetVelocity = Range.clip(targetDelta / dt, -500.0, 500.0);
+        lastTargetPosition = targetPosition;
 
         // 2. Manual power override
         if (controlMode == ControlMode.MANUAL) {
@@ -209,8 +210,8 @@ public class Turret {
             return;
         }
 
-        // 3. PID position control output to CRServo (used by POSITION and LIMELIGHT_TRACKING)
-        double output = pidController.calculate(currentPos, targetPosition);
+        // 3. PIDFV position control output to CRServo (used by POSITION, LIMELIGHT_TRACKING, and ODO_TRACKING)
+        double output = pidController.getComputedOutputPID(currentPos, targetVelocity);
         output = applySoftwareLimitPower(currentPos, output);
 
         if (turretServo != null) {
@@ -283,8 +284,12 @@ public class Turret {
     }
 
     public void setAllianceToTrack(Alliance.Color alliance) {
-        trackedAlliance = alliance;
+        this.trackedAlliance = alliance;
         clusterTracker.setAllianceToTrack(alliance);
+    }
+
+    public Alliance.Color getAllianceToTrack() {
+        return trackedAlliance;
     }
 
     public LimelightClusterTracker.ClusterPositionResult getLimelightClusterPosition() {
@@ -374,8 +379,9 @@ public class Turret {
     public void setTargetPosition(double targetDeg) {
         this.controlMode = ControlMode.POSITION;
         this.targetPosition = clampPositionDeg(targetDeg);
-        this.pidController.setTarget(this.targetPosition);
-        this.pidController.reset();
+        this.pidController.setSetPointPID(this.targetPosition);
+        this.velocityTimer.reset();
+        this.lastTargetPosition = this.targetPosition;
     }
 
     public double getTargetPosition() {
@@ -387,7 +393,9 @@ public class Turret {
         this.targetPosition = currentPos;
         this.controlMode = ControlMode.POSITION;
         this.manualPower = 0.0;
-        this.pidController.setTarget(this.targetPosition);
+        this.pidController.setSetPointPID(this.targetPosition);
+        this.velocityTimer.reset();
+        this.lastTargetPosition = this.targetPosition;
     }
 
     public void setPower(double power) {
@@ -413,7 +421,7 @@ public class Turret {
     }
 
     public boolean atTarget() {
-        return Math.abs(targetPosition - getTurretPosition()) <= tolerance;
+        return pidController.hasPIDControllerReachedTarget();
     }
 
 
@@ -499,12 +507,14 @@ public class Turret {
             encoderOffset = turretEncoder.getCurrentPosition();
         }
         pidController.reset();
+        velocityTimer.reset();
     }
 
     public void setServoInverted(boolean inverted) {
         // servo inversion handled via encoder inversion or servo direction
         holdPosition();
         pidController.reset();
+        velocityTimer.reset();
     }
 
     public void setEncoderInverted(boolean inverted) {
@@ -515,33 +525,37 @@ public class Turret {
         return isEncoderInverted;
     }
 
-    // PIDF & deadband tuning
-    public PIDController getPidController() {
+    // PIDFV tuning methods
+    public PIDFVController getPidController() {
         return pidController;
     }
 
-    public void setPIDFCoefficients(double kP, double kI, double kD, double kF) {
-        pidController.setPIDF(kP, kI, kD, kF);
+    public void setPIDFVCoefficients(double kP, double kI, double kD, double kF, double kV) {
+        pidController.setPIDFV(kP, kI, kD, kF, kV);
     }
 
-    public void incrementP(double delta) { pidController.setP(pidController.getP() + delta); }
-    public void incrementI(double delta) { pidController.setI(pidController.getI() + delta); }
-    public void incrementD(double delta) { pidController.setD(pidController.getD() + delta); }
-    public void incrementF(double delta) { pidController.setF(pidController.getF() + delta); }
+    public void setKf(double kf) { pidController.setF(kf); }
+    public void setKv(double kv) { pidController.setV(kv); }
+    public void incrementP(double delta) { setPIDFVCoefficients(pidController.getKp() + delta, pidController.getKi(), pidController.getKd(), pidController.getKf(), pidController.getKv()); }
+    public void incrementI(double delta) { setPIDFVCoefficients(pidController.getKp(), pidController.getKi() + delta, pidController.getKd(), pidController.getKf(), pidController.getKv()); }
+    public void incrementD(double delta) { setPIDFVCoefficients(pidController.getKp(), pidController.getKi(), pidController.getKd() + delta, pidController.getKf(), pidController.getKv()); }
+    public void incrementF(double delta) { incrementKf(delta); }
+    public double getP() { return pidController.getKp(); }
+    public double getI() { return pidController.getKi(); }
+    public double getD() { return pidController.getKd(); }
+    public double getKf() { return pidController.getKf(); }
+    public double getKv() { return pidController.getKv(); }
+    public void incrementKf(double delta) { setKf(getKf() + delta); }
+    public void incrementKv(double delta) { setKv(getKv() + delta); }
 
-    public double getkP() { return pidController.getP(); }
-    public double getkI() { return pidController.getI(); }
-    public double getkD() { return pidController.getD(); }
-    public double getkF() { return pidController.getF(); }
-
-    public void setFeedforwardDeadband(double deadband) { pidController.setFeedforwardDeadband(deadband); }
-    public double getFeedforwardDeadband() { return pidController.getFeedforwardDeadband(); }
+    public double getFeedforwardDeadband() { return pidController.getDeadband(); }
+    public void setFeedforwardDeadband(double deadband) { pidController.setDeadband(deadband); }
     public void incrementFeedforwardDeadband(double delta) { setFeedforwardDeadband(getFeedforwardDeadband() + delta); }
 
     public double getTolerance() { return tolerance; }
     public void setTolerance(double toleranceDeg) {
         tolerance = Math.max(0.0, toleranceDeg);
-        pidController.setTolerance(tolerance);
+        pidController.setThresholdValuePID(tolerance / (MAX_ANGLE_DEG - MIN_ANGLE_DEG) * 100.0);
     }
 
     // Debugging (UDP plot client)
@@ -559,8 +573,7 @@ public class Turret {
 
                     plotClient.sendSeriesNameLine(initTime + 2, "Turret Target Deg", 1);
                     plotClient.sendSeriesNameLine(initTime + 3, "Turret Current Deg", 2);
-                    plotClient.sendSeriesNameLine(initTime + 4, "Tx", 3);
-//                    plotClient.sendSeriesNameLine2(initTime + 4, "Turret Servo Power", 1);
+                    plotClient.sendSeriesNameLine2(initTime + 4, "Turret Servo Power", 1);
 
                     plotClient.sendTextMarker(initTime + 5, "Turret Subsystem Debug Enabled", "top");
                 }
@@ -626,12 +639,12 @@ public class Turret {
         telemetry.addData("Raw Encoder Value", getRawEncoderPosition());
         telemetry.addData("Encoder Zero Offset", encoderOffset);
 
-        telemetry.addLine("\n--- PIDF TUNING & DRIVE POWER ---");
+        telemetry.addLine("\n--- PIDFV TUNING & DRIVE POWER ---");
         telemetry.addData("Servo Drive Power", "%.3f", turretServo != null ? turretServo.getPower() : 0.0);
         telemetry.addData("Commanded Manual Power", "%.3f", manualPower);
-        telemetry.addData("PIDF Coefficients", "P: %.7f | I: %.7f | D: %.7f | F: %.7f",
-                pidController.getP(), pidController.getI(), pidController.getD(), pidController.getF());
-        telemetry.addData("FF Deadband", "%.1f deg", getFeedforwardDeadband());
+        telemetry.addData("PIDFV Coefficients", "P: %.5f | I: %.5f | D: %.5f | Kf: %.4f | Kv: %.4f",
+                pidController.getKp(), pidController.getKi(), pidController.getKd(), pidController.getKf(), pidController.getKv());
+        telemetry.addData("FF Deadband", "%.1f deg", pidController.getDeadband());
         telemetry.addData("Position Tolerance", "%.1f deg", tolerance);
 
         telemetry.addLine("\n=== VISION & LIMELIGHT LIVE FEED ===");
@@ -640,7 +653,7 @@ public class Turret {
 
         LimelightClusterTracker.ClusterPositionResult pos = clusterTracker.getClusterPosition();
         telemetry.addData("Cluster Tracker Mode", clusterTracker.getMode());
-        telemetry.addData("Tracked Alliance", trackedAlliance);
+        telemetry.addData("Tracked Alliance", clusterTracker.getTrackedAlliance());
         telemetry.addData("Cluster Valid", pos.isValid());
         telemetry.addData("Cluster TX", "%.2f deg", pos.getTx());
         telemetry.addData("Cluster Dist", "%.2f in", pos.getDistanceInches());

@@ -95,6 +95,7 @@ public class PIDFVController {
 
     /** @param deadband degrees of error inside which kF is turned off */
     public void setDeadband(double deadband) { this.deadband = Math.abs(deadband); }
+    public double getDeadband() { return deadband; }
 
     /**
      * @param distance degrees from the limit where power starts tapering

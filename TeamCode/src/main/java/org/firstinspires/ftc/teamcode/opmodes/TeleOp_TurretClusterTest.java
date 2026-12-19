@@ -54,7 +54,7 @@ public class TeleOp_TurretClusterTest extends OpMode {
         telemetry.addLine("G1 Right Bumper: Start ODO_TRACKING (Aim at Hive via Odom)");
         telemetry.addLine("G1 Left Bumper: Set Intake Position UP");
         telemetry.addLine("G1/G2 Back/Share: Toggle UDP Debug Plotter");
-        telemetry.addLine("G2 D-Pad Up/Right/Left/Down: Turret 0° / 90° / -90° / 180°");
+        telemetry.addLine("G2 D-Pad Up/Down: Tune Kf (+/-0.01) | D-Pad Left/Right: Tune Kv (+/-0.0005)");
         telemetry.addLine("G2 Y/A: Tune P | X/B: Tune I | R-Bump/Trig: Tune D | L-Bump/Trig: Tune F");
         telemetry.addLine("G2 back/start : FF Deadband -/+ 0.5°");
         telemetry.addLine("G2 Left Stick (Polar): Aim Turret (Up=0°, Left=-90°, Right=90°, Down=180°)");
@@ -127,19 +127,11 @@ public class TeleOp_TurretClusterTest extends OpMode {
             turret.setDebug(!turret.isDebugEnabled());
         }
 
-        // Gamepad 2: Position Presets (0°, 90°, -90°, 180°)
-        if (gamepad2.dpadUpWasPressed()) {
-            turret.setTargetPosition(0.0);
-        }
-        if (gamepad2.dpadRightWasPressed()) {
-            turret.setTargetPosition(90.0);
-        }
-        if (gamepad2.dpadLeftWasPressed()) {
-            turret.setTargetPosition(-90.0);
-        }
-        if (gamepad2.dpadDownWasPressed()) {
-            turret.setTargetPosition(180.0);
-        }
+        // Gamepad 2: Turret PIDFV Tuning (D-Pad U/D for Kf, D-Pad R/L for Kv)
+        if (gamepad2.dpadUpWasPressed()) turret.incrementKf(0.01);
+        if (gamepad2.dpadDownWasPressed()) turret.incrementKf(-0.01);
+        if (gamepad2.dpadRightWasPressed()) turret.incrementKv(0.0005);
+        if (gamepad2.dpadLeftWasPressed()) turret.incrementKv(-0.0005);
 
         // Gamepad 2: Turret PID Tuning (Y/A for P, X/B for I, R-Bump/Trig for D, L-Bump/Trig for F)
         if (gamepad2.yWasPressed()) turret.incrementP(TURRET_P_INCREMENT);
@@ -177,8 +169,8 @@ public class TeleOp_TurretClusterTest extends OpMode {
         telemetry.addData("Turret Current Pos", "%.1f deg (%d ticks)", turret.getTurretPosition(), (int)Math.round(turret.getTurretPosition() * 83.43));
         telemetry.addData("Turret Target Pos", "%.1f deg (%d ticks)", turret.getTargetPosition(), (int)Math.round(turret.getTargetPosition() * 83.43));
         telemetry.addData("Turret At Target?", turret.atTarget());
-        telemetry.addData("Turret PIDF", "P:%.6f, I:%.6f, D:%.7f, F:%.3f",
-                turret.getkP(), turret.getkI(), turret.getkD(), turret.getkF());
+        telemetry.addData("Turret PIDFV", "P:%.6f, I:%.6f, D:%.7f, Kf:%.4f, Kv:%.4f",
+                turret.getP(), turret.getI(), turret.getD(), turret.getKf(), turret.getKv());
         telemetry.addData("Turret FF Deadband", "%.1f deg", turret.getFeedforwardDeadband());
 
         telemetry.addData("Intake Position Preset", intake.getIntakePosition());
