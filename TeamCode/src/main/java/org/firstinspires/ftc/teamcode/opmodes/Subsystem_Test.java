@@ -269,7 +269,7 @@ public class Subsystem_Test extends OpMode {
         drivetrain.update();
         intake.update();
         if (shooter != null) shooter.update();
-        if (turret != null) turret.update();
+        if (turret != null) turret.update(drivetrain);
 
         updateTelemetry();
 

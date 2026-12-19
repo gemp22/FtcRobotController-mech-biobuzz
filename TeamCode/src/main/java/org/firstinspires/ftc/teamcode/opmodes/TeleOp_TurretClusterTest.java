@@ -51,6 +51,7 @@ public class TeleOp_TurretClusterTest extends OpMode {
         telemetry.addLine("G1 A: Start Limelight DETECTING");
         telemetry.addLine("G1 B: Track BLUE Alliance (LIMELIGHT_TRACKING)");
         telemetry.addLine("G1 Y: Track RED Alliance (LIMELIGHT_TRACKING)");
+        telemetry.addLine("G1 Right Bumper: Start ODO_TRACKING (Aim at Hive via Odom)");
         telemetry.addLine("G1 Left Bumper: Set Intake Position UP");
         telemetry.addLine("G1/G2 Back/Share: Toggle UDP Debug Plotter");
         telemetry.addLine("G2 D-Pad Up/Right/Left/Down: Turret 0° / 90° / -90° / 180°");
@@ -75,7 +76,7 @@ public class TeleOp_TurretClusterTest extends OpMode {
 
         // 1. Update Subsystems
         drivetrain.update();
-        turret.update();
+        turret.update(drivetrain);
         intake.update();
 
         // 2. Handle Controls
@@ -105,17 +106,20 @@ public class TeleOp_TurretClusterTest extends OpMode {
             turret.setControlMode(Turret.ControlMode.LIMELIGHT_TRACKING);
         }
         if (gamepad1.bWasPressed()) {
-            turret.setLimelightAllianceToTrack(Alliance.Color.BLUE);
+            turret.setAllianceToTrack(Alliance.Color.BLUE);
             turret.startLimelightTracking();
             turret.setControlMode(Turret.ControlMode.LIMELIGHT_TRACKING);
         }
         if (gamepad1.yWasPressed()) {
-            turret.setLimelightAllianceToTrack(Alliance.Color.RED);
+            turret.setAllianceToTrack(Alliance.Color.RED);
             turret.startLimelightTracking();
             turret.setControlMode(Turret.ControlMode.LIMELIGHT_TRACKING);
         }
         if (gamepad1.leftBumperWasPressed()) {
             intake.setIntakePosition(Intake.IntakePosition.UP);
+        }
+        if (gamepad1.rightBumperWasPressed()) {
+            turret.startOdoTracking();
         }
 
         // Toggle UDP Debug Plotter

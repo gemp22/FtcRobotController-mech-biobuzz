@@ -38,7 +38,8 @@ public class Turret {
     public enum ControlMode {
         MANUAL,
         POSITION,
-        LIMELIGHT_TRACKING
+        LIMELIGHT_TRACKING,
+        ODO_TRACKING
     }
 
     /**
@@ -93,6 +94,7 @@ public class Turret {
     private ControlMode controlMode = ControlMode.MANUAL;
     private TrackingSource trackingSource = TrackingSource.LIMELIGHT;
     private AprilTags selectedCluster = AprilTags.BLUE_NEAR;
+    private Alliance.Color trackedAlliance = Alliance.Color.UNKNOWN;
 
     // Position & inversion state (in degrees)
     private double targetPosition = 0.0;
@@ -112,6 +114,10 @@ public class Turret {
 
     private double tx = 0.0;
 
+    public void startOdoTracking() {
+        this.controlMode = ControlMode.ODO_TRACKING;
+    }
+
     // --- CONSTRUCTOR ---
 
     /**
@@ -130,25 +136,19 @@ public class Turret {
         pidController.setTolerance(tolerance);
 
         this.limelight = robot.limelight;
-        if (this.limelight != null) {
-            this.limelight.pipelineSwitch(0);
-            this.limelight.start();
-            this.clusterTracker = new LimelightClusterTracker(robot.limelight);
-        } else {
-            this.clusterTracker = null;
-        }
+        this.limelight.pipelineSwitch(0);
+        this.limelight.start();
+        this.clusterTracker = new LimelightClusterTracker(robot.limelight);
     }
 
 
     // --- SUBSYSTEM LIFECYCLE & UPDATE METHODS ---
 
     /**
-     * Periodic update method. Re-zeros on the center limit switch edge and runs tracking, manual, or PID control.
+     * Periodic update method with Drivetrain parameter for odometry tracking.
      */
-    public void update() {
-        if (clusterTracker != null) {
-            clusterTracker.update();
-        }
+    public void update(Drivetrain drivetrain) {
+        clusterTracker.update();
 
         boolean isZeroSwitchPressed = isZeroSwitchPressed();
         // Re-zero on rising edge since the switch sits at the center and does not stop rotation
@@ -162,7 +162,7 @@ public class Turret {
 
         // 1. Limelight tracking using LimelightClusterTracker
         if (controlMode == ControlMode.LIMELIGHT_TRACKING) {
-            if (trackingSource == TrackingSource.LIMELIGHT && clusterTracker != null) {
+            if (trackingSource == TrackingSource.LIMELIGHT) {
                 // NEW: Using tx-only cluster tracking without Z (assuming tags separated by 3 deg each)
                 LimelightClusterTracker.ClusterPositionResult pos = clusterTracker.getClusterPositionTxOnly();
                 if (pos != null && pos.isValid()) {
@@ -177,6 +177,10 @@ public class Turret {
             } else {
                 // TODO: Implement odometry-based fallback when trackingSource == ODOMETRY
             }
+        } else if (controlMode == ControlMode.ODO_TRACKING) {
+            double angleToHive = drivetrain.getAngleToHive(trackedAlliance);
+            targetPosition = clampPositionDeg(angleToHive);
+            pidController.setTarget(targetPosition);
         }
 
         /*
@@ -275,27 +279,24 @@ public class Turret {
     // --- LimelightClusterTracker public exposure methods ---
 
     public void startLimelightDetecting() {
-        if (clusterTracker != null) {
-            clusterTracker.startDetecting();
-        }
+        clusterTracker.startDetecting();
     }
 
-    public void setLimelightAllianceToTrack(Alliance.Color alliance) {
-        if (clusterTracker != null) {
-            clusterTracker.setAllianceToTrack(alliance);
-        }
+    public void setAllianceToTrack(Alliance.Color alliance) {
+        trackedAlliance = alliance;
+        clusterTracker.setAllianceToTrack(alliance);
     }
 
     public LimelightClusterTracker.ClusterPositionResult getLimelightClusterPosition() {
-        return clusterTracker != null ? clusterTracker.getClusterPosition() : new LimelightClusterTracker.ClusterPositionResult(false, 0.0, 0.0);
+        return clusterTracker.getClusterPosition();
     }
 
     public LimelightClusterTracker.UpwardCluster getLimelightUpwardCluster() {
-        return clusterTracker != null ? clusterTracker.getUpwardCluster() : LimelightClusterTracker.UpwardCluster.UNKNOWN;
+        return clusterTracker.getUpwardCluster();
     }
 
     public LimelightClusterTracker.DetectionResult getLimelightDetectionResult() {
-        return clusterTracker != null ? clusterTracker.getDetectionResult() : new LimelightClusterTracker.DetectionResult(Alliance.Color.UNKNOWN, Alliance.Quadrant.UNKNOWN);
+        return clusterTracker.getDetectionResult();
     }
 
     public LimelightClusterTracker getClusterTracker() {
@@ -360,11 +361,9 @@ public class Turret {
     }
 
     public boolean hasTarget() {
-        if (clusterTracker != null) {
-            LimelightClusterTracker.ClusterPositionResult pos = clusterTracker.getClusterPosition();
-            if (pos != null && pos.isValid()) {
-                return true;
-            }
+        LimelightClusterTracker.ClusterPositionResult pos = clusterTracker.getClusterPosition();
+        if (pos != null && pos.isValid()) {
+            return true;
         }
         if (limelight == null) return false;
         LLResult result = limelight.getLatestResult();
@@ -639,14 +638,12 @@ public class Turret {
         telemetry.addData("Active Cluster Target", selectedCluster);
         telemetry.addData("Limelight Hardware", limelight != null ? "CONNECTED" : "NOT FOUND");
 
-        if (clusterTracker != null) {
-            LimelightClusterTracker.ClusterPositionResult pos = clusterTracker.getClusterPosition();
-            telemetry.addData("Cluster Tracker Mode", clusterTracker.getMode());
-            telemetry.addData("Tracked Alliance", clusterTracker.getTrackedAlliance());
-            telemetry.addData("Cluster Valid", pos.isValid());
-            telemetry.addData("Cluster TX", "%.2f deg", pos.getTx());
-            telemetry.addData("Cluster Dist", "%.2f in", pos.getDistanceInches());
-            telemetry.addData("Upward Cluster", clusterTracker.getUpwardCluster());
-        }
+        LimelightClusterTracker.ClusterPositionResult pos = clusterTracker.getClusterPosition();
+        telemetry.addData("Cluster Tracker Mode", clusterTracker.getMode());
+        telemetry.addData("Tracked Alliance", trackedAlliance);
+        telemetry.addData("Cluster Valid", pos.isValid());
+        telemetry.addData("Cluster TX", "%.2f deg", pos.getTx());
+        telemetry.addData("Cluster Dist", "%.2f in", pos.getDistanceInches());
+        telemetry.addData("Upward Cluster", clusterTracker.getUpwardCluster());
     }
 }

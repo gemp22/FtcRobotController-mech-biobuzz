@@ -40,6 +40,25 @@ public class Drivetrain {
     private static final double RED_GOAL_WALL_ANGLE_RAD = Math.toRadians(36.0);
     private static final double BLUE_GOAL_WALL_ANGLE_RAD = Math.toRadians(-36.0);
 
+    // --- Hive Constants & Helper ---
+    private static final double HIVE_X_FRONT = -15.5;
+    private static final double HIVE_X_BACK = 15.5;
+    private static final double HIVE_Y_RED = 11.0;
+    private static final double HIVE_Y_BLUE = -11.0;
+
+    /**
+     * Helper class representing 2D field coordinates (X, Y) for hives.
+     */
+    public static class HiveCoord {
+        public final double x;
+        public final double y;
+
+        public HiveCoord(double x, double y) {
+            this.x = x;
+            this.y = y;
+        }
+    }
+
     // --- Hardware ---
     private final DcMotor frontLeftDrive;
     private final DcMotor backLeftDrive;
@@ -352,6 +371,47 @@ public class Drivetrain {
         return (x < 0) ? FieldArea.FRONT : FieldArea.BACK;
     }
 
+    private HiveCoord getTargetHiveCoords(Alliance.Color alliance) {
+        double x = (getFieldArea() == FieldArea.FRONT) ? HIVE_X_FRONT : HIVE_X_BACK;
+        double y = (alliance == Alliance.Color.BLUE) ? HIVE_Y_BLUE : HIVE_Y_RED;
+        return new HiveCoord(x, y);
+    }
+
+    /**
+     * Calculates the straight-line distance from the robot's current position to the appropriate hive
+     * based on the alliance and field area (FRONT vs BACK).
+     *
+     * @param alliance The alliance color (RED or BLUE).
+     * @return Distance in inches.
+     */
+    public double getDistanceFromHive(Alliance.Color alliance) {
+        HiveCoord coords = getTargetHiveCoords(alliance);
+        double robotX = cachedPose.getX(DistanceUnit.INCH);
+        double robotY = cachedPose.getY(DistanceUnit.INCH);
+
+        return Math.hypot(coords.x - robotX, coords.y - robotY);
+    }
+
+    /**
+     * Calculates the relative angle from the robot's heading to the appropriate hive
+     * based on the alliance and field area (FRONT vs BACK).
+     * Positive angles grow clockwise (0 to 180 deg), e.g. if robot is heading forward and hive is to its right, angle is positive.
+     *
+     * @param alliance The alliance color (RED or BLUE).
+     * @return Angle in degrees relative to robot heading (-180 to 180).
+     */
+    public double getAngleToHive(Alliance.Color alliance) {
+        HiveCoord coords = getTargetHiveCoords(alliance);
+        double robotX = cachedPose.getX(DistanceUnit.INCH);
+        double robotY = cachedPose.getY(DistanceUnit.INCH);
+        double robotHeadingRad = cachedPose.getHeading(AngleUnit.RADIANS);
+
+        double bearingRad = Math.atan2(coords.y - robotY, coords.x - robotX);
+        double angleRad = robotHeadingRad - bearingRad;
+
+        return AngleUnit.normalizeDegrees(Math.toDegrees(angleRad));
+    }
+
     /**
      * Gets the robot's current linear (x, y) velocity from odometry.
      * @return A Velocity object.
@@ -442,180 +502,4 @@ public class Drivetrain {
     public double getBackWheelGain() {
         return this.backWheelGain;
     }
-
-    /**
-     * Moves the lifter servo to its predefined 'down' position to lift the robot.
-     */
-//    public void setLifterDown() {
-//        if (lifterServo != null) {
-//            lifterServo.setPosition(LIFTER_DOWN_POSITION);
-//        }
-//    }
-
-    /**
-     * Moves the lifter servo to its predefined 'up' position to lower the robot.
-     */
-//    public void setLifterUp() {
-//        if (lifterServo != null) {
-//            lifterServo.setPosition(LIFTER_UP_POSITION);
-//        }
-//    }
-
-    /**
-     * Adjusts the lifter servo position incrementally for calibration.
-     * @param increase True to move the servo position up (towards 1.0), false to move it down (towards 0.0).
-     */
-//    public void adjustLifterPosition(boolean increase) {
-//        if (lifterServo != null) {
-//            double currentPosition = lifterServo.getPosition();
-//            double newPosition = currentPosition + (increase ? LIFTER_INCREMENT : -LIFTER_INCREMENT);
-//            lifterServo.setPosition(Range.clip(newPosition, 0.16, 1.0));
-//        }
-//    }
-
-    /**
-     * Gets the current position of the lifter servo.
-     * @return The servo's current position, or -1 if not available.
-     */
-//    public double getLifterPosition() {
-//        if (lifterServo != null) {
-//            return lifterServo.getPosition();
-//        }
-//        return -1;
-//    }
-
-    /**
-     * Resets the robot's odometry position using the Limelight's distance to the target.
-     * This method assumes the robot is facing directly forward (0-degree heading).
-     *
-     * @param turret The turret subsystem, to get sensor data from.
-     * @return true if the position was successfully reset, false otherwise.
-     */
-//    public boolean resetPositionWithVision(Turret turret) {
-//        // 1. Check for necessary conditions
-//        if (!turret.isTargetVisible()) {
-//            System.err.println("DRIVETRAIN-RESET: Cannot reset position. Vision target not visible.");
-//            return false;
-//        }
-//
-//        Alliance.Color alliance = turret.getTargetAlliance();
-//        if (alliance == null) {
-//            System.err.println("DRIVETRAIN-RESET: Cannot reset position. No target alliance selected.");
-//            return false;
-//        }
-//
-//        // 2. Get the required sensor data
-//        double distanceToTarget = turret.getTargetDistanceByAngle(); // Hypotenuse from CAMERA to TAG
-//        if (distanceToTarget <= 0) {
-//            System.err.println("DRIVETRAIN-RESET: Invalid distance from Limelight.");
-//            return false;
-//        }
-//        double turretAngleDeg = turret.getCurrentAngle();
-//
-//        // 3. Determine the known absolute coordinates of the AprilTag
-//        Pose2D aprilTagPose;
-//        if (alliance == Alliance.Color.BLUE) {
-//            aprilTagPose = Turret.BLUE_GOAL_POSE;
-//        } else {
-//            aprilTagPose = Turret.RED_GOAL_POSE;
-//        }
-//
-//        // 4. Perform the trigonometric calculation
-//        // Turret angle is also the absolute angle from the CAMERA's perspective, because robot heading is 0.
-//        // Convert turret angle to radians. Negate it to match the standard CCW unit circle.
-//        double angleFromCameraToTagRad = Math.toRadians(-turretAngleDeg);
-//
-//        // Calculate the vector from the CAMERA to the TAG
-//        double vectorX_camToTag = Math.cos(angleFromCameraToTagRad) * distanceToTarget;
-//        double vectorY_camToTag = Math.sin(angleFromCameraToTagRad) * distanceToTarget;
-//
-//        // 5. Calculate the CAMERA's absolute position on the field
-//        // Camera_X = Tag_X - Vector_X
-//        double cameraX = aprilTagPose.getX(DistanceUnit.INCH) - vectorX_camToTag;
-//        double cameraY = aprilTagPose.getY(DistanceUnit.INCH) - vectorY_camToTag;
-//
-//        // 6. Calculate the ROBOT's center position by accounting for the camera's forward offset.
-//        // Since the robot's heading is 0, the camera is simply offset along the X-axis.
-//        // Robot_X = Camera_X - CAMERA_FORWARD_OFFSET
-//        double newRobotX = cameraX - Turret.CAMERA_FORWARD_OFFSET_INCHES;
-//        double newRobotY = cameraY; // Y position is the same as the camera's Y when heading is 0.
-//
-//        // 7. Log the change and set the new position
-//        Pose2D currentPose = getPose();
-//        Pose2D newPose = new Pose2D(DistanceUnit.INCH, newRobotX, newRobotY, AngleUnit.DEGREES, 0.0); // Assume 0 heading
-//
-//        System.out.printf(Locale.US, "DRIVETRAIN-RESET: Odo reset from (X:%.1f, Y:%.1f, H:%.1f) to (X:%.1f, Y:%.1f, H:%.1f)%n",
-//                currentPose.getX(DistanceUnit.INCH), currentPose.getY(DistanceUnit.INCH), currentPose.getHeading(AngleUnit.DEGREES),
-//                newPose.getX(DistanceUnit.INCH), newPose.getY(DistanceUnit.INCH), newPose.getHeading(AngleUnit.DEGREES));
-//
-//        setPosition(newPose);
-//        return true;
-//    }
-
-//    /**
-//     * Resets the robot's odometry position using the Limelight's distance to the target.
-//     * This method assumes the robot is facing directly forward (0-degree heading).
-//     *
-//     * @param turret The turret subsystem, to get sensor data from.
-//     */
-//    public void resetPositionWithVision(Turret turret) {
-//        // 1. Check for necessary conditions
-//        if (!turret.isTargetVisible()) {
-//            System.err.println("DRIVETRAIN-RESET: Cannot reset position. Vision target not visible.");
-//            return;
-//        }
-//
-//        Alliance.Color alliance = turret.getTargetAlliance();
-//        if (alliance == null) {
-//            System.err.println("DRIVETRAIN-RESET: Cannot reset position. No target alliance selected.");
-//            return;
-//        }
-//
-//        // 2. Get the required sensor data
-//        double distanceToTarget = turret.getTargetDistanceByAngle(); // Hypotenuse from CAMERA to TAG
-//        if (distanceToTarget <= 0) {
-//            System.err.println("DRIVETRAIN-RESET: Invalid distance from Limelight.");
-//            return;
-//        }
-//        double turretAngleDeg = turret.getCurrentAngle();
-//
-//        // 3. Determine the known absolute coordinates of the AprilTag
-//        Pose2D aprilTagPose;
-//        if (alliance == Alliance.Color.BLUE) {
-//            aprilTagPose = Turret.BLUE_GOAL_POSE;
-//        } else {
-//            aprilTagPose = Turret.RED_GOAL_POSE;
-//        }
-//
-//        // 4. Perform the trigonometric calculation
-//        // Turret angle is also the absolute angle from the CAMERA's perspective, because robot heading is 0.
-//        // Convert turret angle to radians. Negate it to match the standard CCW unit circle.
-//        double angleFromCameraToTagRad = Math.toRadians(-turretAngleDeg);
-//
-//        // Calculate the vector from the CAMERA to the TAG
-//        double vectorX_camToTag = Math.cos(angleFromCameraToTagRad) * distanceToTarget;
-//        double vectorY_camToTag = Math.sin(angleFromCameraToTagRad) * distanceToTarget;
-//
-//        // 5. Calculate the CAMERA's absolute position on the field
-//        // Camera_X = Tag_X - Vector_X
-//        double cameraX = aprilTagPose.getX(DistanceUnit.INCH) - vectorX_camToTag;
-//        double cameraY = aprilTagPose.getY(DistanceUnit.INCH) - vectorY_camToTag;
-//
-//        // --- THIS IS THE FIX ---
-//        // 6. Calculate the ROBOT's center position by accounting for the camera's forward offset.
-//        // Since the robot's heading is 0, the camera is simply offset along the X-axis.
-//        // Robot_X = Camera_X - CAMERA_FORWARD_OFFSET
-//        double newRobotX = cameraX - Turret.CAMERA_FORWARD_OFFSET_INCHES;
-//        double newRobotY = cameraY; // Y position is the same as the camera's Y when heading is 0.
-//
-//        // 7. Log the change and set the new position
-//        Pose2D currentPose = getPose();
-//        Pose2D newPose = new Pose2D(DistanceUnit.INCH, newRobotX, newRobotY, AngleUnit.DEGREES, 0.0); // Assume 0 heading
-//
-//        System.out.printf(Locale.US, "DRIVETRAIN-RESET: Odo reset from (X:%.1f, Y:%.1f, H:%.1f) to (X:%.1f, Y:%.1f, H:%.1f)%n",
-//                currentPose.getX(DistanceUnit.INCH), currentPose.getY(DistanceUnit.INCH), currentPose.getHeading(AngleUnit.DEGREES),
-//                newPose.getX(DistanceUnit.INCH), newPose.getY(DistanceUnit.INCH), newPose.getHeading(AngleUnit.DEGREES));
-//
-//        setPosition(newPose);
-//    }
 }

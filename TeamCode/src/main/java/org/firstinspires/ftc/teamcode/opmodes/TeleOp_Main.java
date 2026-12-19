@@ -146,7 +146,7 @@ public class TeleOp_Main extends OpMode {
             shooter.update();
         }
         if (turret != null) {
-            turret.update();
+            turret.update(drivetrain);
         }
 
         // Telemetry Update
