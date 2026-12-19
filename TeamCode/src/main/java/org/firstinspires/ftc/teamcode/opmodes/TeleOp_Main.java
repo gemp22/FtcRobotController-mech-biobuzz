@@ -239,10 +239,17 @@ public class TeleOp_Main extends OpMode {
             shooter.setHoodPosition(0.40);
         }
         if (gamepad2.dpadUpWasPressed()) {
-            shooter.incrementHoodPosition(0.01);
+            shooter.incrementHoodPosition(0.001);
         }
         if (gamepad2.dpadDownWasPressed()) {
-            shooter.incrementHoodPosition(-0.01);
+            shooter.incrementHoodPosition(-0.001);
+        }
+
+        if (gamepad2.yWasPressed()) {
+            shooter.incrementTargetRPM(100.0);
+        }
+        if (gamepad2.xWasPressed()) {
+            shooter.incrementTargetRPM(-100.0);
         }
 
         double manualStick = -gamepad2.right_stick_x;

@@ -2,6 +2,7 @@ package org.firstinspires.ftc.teamcode.subsystems;
 
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
+import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.DigitalChannel;
 import com.qualcomm.robotcore.hardware.PIDFCoefficients;
 import com.qualcomm.robotcore.hardware.Servo;
@@ -108,7 +109,7 @@ public class Intake {
     private double feederPower = 0.2;
     private double shootingTargetRPM = 1200.0;
     private double intakeTargetRPM = 0.0;
-    private double feederTargetRPM = 1200.0;
+    private double feederTargetRPM = 1500.0;
     public double manualPower = 0;
     private double forwardRPM = 2200.0;
 
@@ -142,7 +143,7 @@ public class Intake {
 
         if (this.intakeMotor != null) {
             this.intakeMotor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
-            this.intakeMotor.setDirection(DcMotor.Direction.REVERSE);
+            this.intakeMotor.setDirection(DcMotor.Direction.FORWARD);
             this.intakeMotor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
 
         }

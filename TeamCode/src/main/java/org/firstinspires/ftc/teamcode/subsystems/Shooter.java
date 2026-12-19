@@ -71,8 +71,8 @@ public class Shooter {
     // Motor & PID targets
     private double shooter1Power = 0.0;
     private double shooter2Power = 0.0;
-    private double shooter1TargetRPM = 2200.0;
-    private double shooter2TargetRPM = 2200.0;
+    private double shooter1TargetRPM = 3500.0;
+    private double shooter2TargetRPM = 3500.0;
     private double forwardRPM = 2200.0;
 
     // Hood servo state
@@ -223,6 +223,10 @@ public class Shooter {
     public void setTargetRPMs(double rpm1, double rpm2) {
         setShooter1TargetRPM(rpm1);
         setShooter2TargetRPM(rpm2);
+    }
+
+    public void incrementTargetRPM(double delta) {
+        setTargetRPMs(shooter1TargetRPM + delta, shooter2TargetRPM + delta);
     }
 
     public double getShooter1TargetRPM() {
