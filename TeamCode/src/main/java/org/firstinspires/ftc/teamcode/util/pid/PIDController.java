@@ -22,6 +22,7 @@ public class PIDController {
     private double kI;
     private double kD;
     private double kF;
+    private double feedforwardDeadband = 0.0;
 
     // --- Control State ---
     private double target = 0.0;
@@ -87,6 +88,9 @@ public class PIDController {
     public double getI() { return kI; }
     public double getD() { return kD; }
     public double getF() { return kF; }
+
+    public void setFeedforwardDeadband(double deadband) { this.feedforwardDeadband = Math.abs(deadband); }
+    public double getFeedforwardDeadband() { return feedforwardDeadband; }
 
     public void setTarget(double target) {
         if (Math.abs(target - this.target) > 1e-4) {
@@ -188,7 +192,10 @@ public class PIDController {
         double p = kP * error;
         double i = kI * integralSum;
         double d = kD * derivative;
-        double f = kF * Math.signum(error);
+        double f = 0.0;
+        if (Math.abs(error) > feedforwardDeadband) {
+            f = kF * Math.signum(error);
+        }
 
         double output = p + i + d + f;
 //        System.out.printf(Locale.US, "ALEJANDRO output (before clip):%.3f p:%.3f i:%.3f d:%.3f f:%.3f err:%.3f target:%.3f current:%.3f %n",

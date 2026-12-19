@@ -14,7 +14,7 @@ import org.firstinspires.ftc.teamcode.subsystems.Turret;
 import org.firstinspires.ftc.teamcode.util.Alliance;
 import org.firstinspires.ftc.teamcode.util.LimelightClusterTracker;
 
-@Utility(name = "TeleOp Turret Limelight & Position Test")
+@Utility(name = "TeleOp Turret Limelight & Position  Test")
 public class TeleOp_TurretClusterTest extends OpMode {
 
     private Drivetrain drivetrain;
@@ -52,8 +52,10 @@ public class TeleOp_TurretClusterTest extends OpMode {
         telemetry.addLine("G1 B: Track BLUE Alliance (LIMELIGHT_TRACKING)");
         telemetry.addLine("G1 Y: Track RED Alliance (LIMELIGHT_TRACKING)");
         telemetry.addLine("G1 Left Bumper: Set Intake Position UP");
+        telemetry.addLine("G1/G2 Back/Share: Toggle UDP Debug Plotter");
         telemetry.addLine("G2 D-Pad Up/Right/Left/Down: Turret 0° / 90° / -90° / 180°");
         telemetry.addLine("G2 Y/A: Tune P | X/B: Tune I | R-Bump/Trig: Tune D | L-Bump/Trig: Tune F");
+        telemetry.addLine("G2 back/start : FF Deadband -/+ 0.5°");
         telemetry.addLine("G2 Left Stick X: Turret Manual Power");
         telemetry.update();
     }
@@ -116,18 +118,23 @@ public class TeleOp_TurretClusterTest extends OpMode {
             intake.setIntakePosition(Intake.IntakePosition.UP);
         }
 
+        // Toggle UDP Debug Plotter
+        if (gamepad1.backWasPressed()) {
+            turret.setDebug(!turret.isDebugEnabled());
+        }
+
         // Gamepad 2: Position Presets (0°, 90°, -90°, 180°)
         if (gamepad2.dpadUpWasPressed()) {
-            turret.setTargetAngleDeg(0.0);
+            turret.setTargetPosition(0.0);
         }
         if (gamepad2.dpadRightWasPressed()) {
-            turret.setTargetAngleDeg(90.0);
+            turret.setTargetPosition(90.0);
         }
         if (gamepad2.dpadLeftWasPressed()) {
-            turret.setTargetAngleDeg(-90.0);
+            turret.setTargetPosition(-90.0);
         }
         if (gamepad2.dpadDownWasPressed()) {
-            turret.setTargetAngleDeg(180.0);
+            turret.setTargetPosition(180.0);
         }
 
         // Gamepad 2: Turret PID Tuning (Y/A for P, X/B for I, R-Bump/Trig for D, L-Bump/Trig for F)
@@ -140,6 +147,13 @@ public class TeleOp_TurretClusterTest extends OpMode {
         if (gamepad2.leftBumperWasPressed()) turret.incrementF(TURRET_F_INCREMENT);
         if (gamepad2.leftTriggerWasPressed()) turret.incrementF(-TURRET_F_INCREMENT);
 
+        if (gamepad2.startWasPressed()) {
+            turret.incrementFeedforwardDeadband(0.5);
+        }
+        if (gamepad2.backWasPressed()) {
+            turret.incrementFeedforwardDeadband(-0.5);
+        }
+
         double manualStick = gamepad2.left_stick_x;
         if (Math.abs(manualStick) > 0.05) {
             turret.setPower(manualStick);
@@ -149,13 +163,15 @@ public class TeleOp_TurretClusterTest extends OpMode {
     private void updateTelemetry() {
         telemetry.addData("Loop (Hz)", "%.1f", 1 / (loopTimes.getMean() / 1e9));
         telemetry.addData("Drivetrain Busy", drivetrain.isBusy());
+        telemetry.addData("UDP Debug Plotter", turret.isDebugEnabled() ? "ACTIVE (192.168.43.100:7778)" : "OFF");
 
         telemetry.addData("Turret Control Mode", turret.getControlMode());
-        telemetry.addData("Turret Current Pos", "%d ticks (%.1f deg)", turret.getTurretPosition(), turret.getTurretAngleDeg());
-        telemetry.addData("Turret Target Pos", "%d ticks", turret.getTargetPosition());
+        telemetry.addData("Turret Current Pos", "%.1f deg (%d ticks)", turret.getTurretPosition(), (int)Math.round(turret.getTurretPosition() * 83.43));
+        telemetry.addData("Turret Target Pos", "%.1f deg (%d ticks)", turret.getTargetPosition(), (int)Math.round(turret.getTargetPosition() * 83.43));
         telemetry.addData("Turret At Target?", turret.atTarget());
         telemetry.addData("Turret PIDF", "P:%.6f, I:%.6f, D:%.7f, F:%.3f",
                 turret.getkP(), turret.getkI(), turret.getkD(), turret.getkF());
+        telemetry.addData("Turret FF Deadband", "%.1f deg", turret.getFeedforwardDeadband());
 
         telemetry.addData("Intake Position Preset", intake.getIntakePosition());
 
@@ -195,5 +211,6 @@ public class TeleOp_TurretClusterTest extends OpMode {
         drivetrain.stop();
         turret.stop();
         intake.stop();
+        turret.closeDebug();
     }
 }

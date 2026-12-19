@@ -1080,8 +1080,8 @@ public class Subsystem_Test extends OpMode {
             turret.setTargetPosition(0);
         } else if (step != 0) {
             turretTestPower = 0.0;
-            int base = turret.isManualMode() ? turret.getTurretPosition() : turret.getTargetPosition();
-            turret.setTargetPosition(base + step);
+            int base = (int) Math.round((turret.isManualMode() ? turret.getTurretPosition() : turret.getTargetPosition()) * 83.43);
+            turret.setTargetPosition((base + step) / 83.43);
         }
 
         // Re-zero encoder at current position (Gamepad 2 BACK)
@@ -1095,8 +1095,8 @@ public class Subsystem_Test extends OpMode {
 //        if (gamepad2.rightBumperWasPressed()) turret.incrementMinPower(TURRET_MIN_POWER_INCREMENT);
 //        if (gamepad2.leftBumperWasPressed()) turret.incrementMinPower(-TURRET_MIN_POWER_INCREMENT);
 
-        // Flip servo / encoder direction (Gamepad 1 START / Gamepad 2 START)
-        if (gamepad1.startWasPressed()) turret.setServoInverted(!turret.isServoInverted());
+        // Flip encoder direction (Gamepad 1 START / Gamepad 2 START)
+        if (gamepad1.startWasPressed()) turret.setEncoderInverted(!turret.isEncoderInverted());
         if (gamepad2.startWasPressed()) turret.setEncoderInverted(!turret.isEncoderInverted());
 
         // Power control: stick jog overrides fixed test power; releasing holds position
@@ -1364,13 +1364,13 @@ public class Subsystem_Test extends OpMode {
             }
         }
 
-        // Live Limelight PD & Deadband Tuning on Gamepad 2
-        if (isLimelightTrackingMode) {
-            if (gamepad2.dpadUpWasPressed()) turret.incrementLimelightKP(0.002);
-            if (gamepad2.dpadDownWasPressed()) turret.incrementLimelightKP(-0.002);
-            if (gamepad2.dpadRightWasPressed()) turret.incrementLimelightKD(0.001);
-            if (gamepad2.dpadLeftWasPressed()) turret.incrementLimelightKD(-0.001);
-        }
+//        // Live Limelight PD & Deadband Tuning on Gamepad 2
+//        if (isLimelightTrackingMode) {
+//            if (gamepad2.dpadUpWasPressed()) turret.incrementLimelightKP(0.002);
+//            if (gamepad2.dpadDownWasPressed()) turret.incrementLimelightKP(-0.002);
+//            if (gamepad2.dpadRightWasPressed()) turret.incrementLimelightKD(0.001);
+//            if (gamepad2.dpadLeftWasPressed()) turret.incrementLimelightKD(-0.001);
+//        }
 
         // Execute cluster tracking logic
         if (isLimelightTrackingMode) {
