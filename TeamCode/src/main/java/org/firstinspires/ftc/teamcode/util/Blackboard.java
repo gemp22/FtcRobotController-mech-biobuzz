@@ -11,4 +11,5 @@ public class Blackboard {
     public static final String ALLIANCE_KEY = "AllianceColor";
     public static final String ROBOT_POSE_KEY = "robot_pose";
     public static final String TURRET_ANGLE_KEY = "turret_angle";
+    public static final String AUTO_DATA_CONSUMED_KEY = "auto_data_consumed";
 }

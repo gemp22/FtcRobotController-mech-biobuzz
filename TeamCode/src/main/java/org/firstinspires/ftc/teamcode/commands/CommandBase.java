@@ -7,6 +7,7 @@ import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.Pose2D;
 import org.firstinspires.ftc.teamcode.subsystems.Drivetrain;
 import org.firstinspires.ftc.teamcode.subsystems.Intake;
+import org.firstinspires.ftc.teamcode.subsystems.Turret;
 import org.firstinspires.ftc.teamcode.util.Blackboard;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import java.util.Locale;
@@ -35,29 +36,30 @@ public abstract class CommandBase implements Command {
     }
 
     /**
-     * Save the final state of the robot to the OpMode blackboard.
+     * Save the final state of the robot and turret to the OpMode blackboard.
      * This should be called from the stop() method of an OpMode.
      * @param drivetrain The Drivetrain subsystem.
-//     * @param turret The Turret subsystem.
+     * @param turret The Turret subsystem.
      */
-    public static void saveAutoState(Drivetrain drivetrain) {
-        if (drivetrain != null) {
-            Pose2D finalPose = drivetrain.getPose();
-//            double finalTurretAngle = turret.getCurrentAngle();
-            Alliance.Color alliance = Alliance.Color.BLUE; //Add Auto Detect
-
-            OpMode.blackboard.put(Blackboard.ROBOT_POSE_KEY, finalPose);
-//            OpMode.blackboard.put(Blackboard.TURRET_ANGLE_KEY, finalTurretAngle);
-            OpMode.blackboard.put(Blackboard.ALLIANCE_KEY, alliance);
-
-            System.out.printf(Locale.US, "AUTO END: Saving state. Alliance: %s, Pose: (%.1f, %.1f, %.1f)%n",
-                    alliance != null ? alliance.toString() : "UNKNOWN",
-                    finalPose.getX(DistanceUnit.INCH),
-                    finalPose.getY(DistanceUnit.INCH),
-                    finalPose.getHeading(AngleUnit.DEGREES));
-        } else {
-            System.err.println("AUTO END: Could not save state! A required object was null.");
+    public static void saveAutoState(Drivetrain drivetrain, Turret turret) {
+        Pose2D finalPose = drivetrain.getPose();
+        double finalTurretAngle = turret.getTurretPosition();
+        Alliance.Color alliance = turret.getLimelightDetectionResult().getAlliance();
+        if (alliance == Alliance.Color.UNKNOWN) {
+            alliance = Alliance.Color.BLUE;
         }
+
+        OpMode.blackboard.put(Blackboard.ROBOT_POSE_KEY, finalPose);
+        OpMode.blackboard.put(Blackboard.TURRET_ANGLE_KEY, finalTurretAngle);
+        OpMode.blackboard.put(Blackboard.ALLIANCE_KEY, alliance);
+        OpMode.blackboard.put(Blackboard.AUTO_DATA_CONSUMED_KEY, false);
+
+        System.out.printf(Locale.US, "AUTO END: Saving state. Alliance: %s, Pose: (%.1f, %.1f, %.1f), Turret: %.1f%n",
+                alliance != null ? alliance.toString() : "UNKNOWN",
+                finalPose.getX(DistanceUnit.INCH),
+                finalPose.getY(DistanceUnit.INCH),
+                finalPose.getHeading(AngleUnit.DEGREES),
+                finalTurretAngle);
     }
 
     public CommandBase() {

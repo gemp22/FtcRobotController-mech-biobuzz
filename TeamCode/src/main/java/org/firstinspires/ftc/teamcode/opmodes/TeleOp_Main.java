@@ -19,6 +19,8 @@ import org.firstinspires.ftc.teamcode.subsystems.Turret;
 import org.firstinspires.ftc.teamcode.util.Alliance;
 import org.firstinspires.ftc.teamcode.util.Blackboard;
 
+import java.util.Locale;
+
 @TeleOp(name = "TeleOp Robot Main", group = "Main")
 public class TeleOp_Main extends OpMode {
 
@@ -49,7 +51,9 @@ public class TeleOp_Main extends OpMode {
     public void init() {
         telemetry.addData("Status", "Initializing TeleOp Main...");
 
-        boolean hasAutoData = blackboard.containsKey(Blackboard.ROBOT_POSE_KEY);
+        Object consumedObj = blackboard.getOrDefault(Blackboard.AUTO_DATA_CONSUMED_KEY, true);
+        boolean isAutoDataConsumed = (consumedObj instanceof Boolean) ? (Boolean) consumedObj : true;
+        boolean hasAutoData = blackboard.containsKey(Blackboard.ROBOT_POSE_KEY) && !isAutoDataConsumed;
         Object allianceObj = blackboard.getOrDefault(Blackboard.ALLIANCE_KEY, Alliance.Color.BLUE);
         if (allianceObj instanceof Alliance.Color) {
             currentAlliance = (Alliance.Color) allianceObj;
@@ -75,10 +79,27 @@ public class TeleOp_Main extends OpMode {
                     Blackboard.ROBOT_POSE_KEY,
                     new Pose2D(DistanceUnit.INCH, 0, 0, AngleUnit.DEGREES, 0)
             );
+            Object turretAngleObj = blackboard.getOrDefault(Blackboard.TURRET_ANGLE_KEY, 0.0);
+            double initialTurretAngle = (turretAngleObj instanceof Number) ? ((Number) turretAngleObj).doubleValue() : 0.0;
+
             drivetrain.setPosition(initialPose);
+            turret.setTargetPosition(initialTurretAngle);
+
+            // Mark auto data as consumed so subsequent TeleOp runs don't reuse stale values
+            blackboard.put(Blackboard.AUTO_DATA_CONSUMED_KEY, true);
+
+            System.out.printf(Locale.US, "TELEOP INIT: Using Auto-Saved Data. Pose: (%.1f, %.1f, %.1f), Turret Angle: %.1f°, Alliance: %s%n",
+                    initialPose.getX(DistanceUnit.INCH),
+                    initialPose.getY(DistanceUnit.INCH),
+                    initialPose.getHeading(AngleUnit.DEGREES),
+                    initialTurretAngle,
+                    currentAlliance.toString());
         } else {
             drivetrain.resetOdometry();
             gamepad1.rumble(500);
+
+            System.out.printf(Locale.US, "TELEOP INIT: No Auto-Saved Data Found (or already consumed). Using Defaults. Pose: (0.0, 0.0, 0.0), Turret Angle: 0.0°, Alliance: %s%n",
+                    currentAlliance.toString());
         }
 
         telemetry.addData("Status", "Initialization Complete");
