@@ -166,7 +166,7 @@ public class Subsystem_Test extends OpMode {
         drivetrain = new Drivetrain(robot);
         intake = new Intake(robot);
         turret = new Turret(robot);
-        shooter = new Shooter(robot, intake, turret);
+        shooter = new Shooter(robot);
 
         try {
             aprilTagProcessor = new AprilTagProcessor.Builder().build();
@@ -272,7 +272,7 @@ public class Subsystem_Test extends OpMode {
 
         drivetrain.update();
         intake.update();
-        if (shooter != null) shooter.update();
+        if (shooter != null) shooter.update(intake, turret);
         if (turret != null) turret.update(drivetrain);
 
         updateTelemetry();

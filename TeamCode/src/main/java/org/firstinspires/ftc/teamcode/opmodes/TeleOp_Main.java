@@ -61,7 +61,7 @@ public class TeleOp_Main extends OpMode {
         drivetrain = new Drivetrain(robot);
         intake = new Intake(robot);
         turret = new Turret(robot);
-        shooter = new Shooter(robot, intake, turret);
+        shooter = new Shooter(robot);
         fieldSimulator = new FieldSimulator();
         scheduler = new CommandScheduler(drivetrain, intake);
 
@@ -130,7 +130,7 @@ public class TeleOp_Main extends OpMode {
 
         drivetrain.update();
         intake.update();
-        shooter.update();
+        shooter.update(intake, turret);
         turret.update(drivetrain);
         fieldSimulator.update(drivetrain);
 

@@ -8,6 +8,7 @@ import org.firstinspires.ftc.teamcode.hardware.RobotHardware;
 import org.firstinspires.ftc.teamcode.subsystems.Drivetrain;
 import org.firstinspires.ftc.teamcode.subsystems.Intake;
 import org.firstinspires.ftc.teamcode.subsystems.Shooter;
+import org.firstinspires.ftc.teamcode.subsystems.Turret;
 
 import com.qualcomm.robotcore.eventloop.opmode.Utility;
 import com.qualcomm.robotcore.util.ElapsedTime;
@@ -41,6 +42,8 @@ public class Shooter_PID_Tuner extends OpMode {
     private RobotHardware robot;
     private Shooter shooter;
     private Drivetrain drivetrain;
+    private Intake intake;
+    private Turret turret;
 
 
     private MovingStatistics loopTimes = new MovingStatistics(100);
@@ -66,6 +69,8 @@ public class Shooter_PID_Tuner extends OpMode {
         robot.init(hardwareMap);
         shooter = new Shooter(robot);
         drivetrain = new Drivetrain(robot);
+        intake = new Intake(robot);
+        turret = new Turret(robot);
 
 
         // Enable debug by default
@@ -151,7 +156,7 @@ public class Shooter_PID_Tuner extends OpMode {
 
         // Subsystem Heartbeats
         drivetrain.update();
-        shooter.update();
+        shooter.update(intake, turret);
 
         // Telemetry Update
         updateTelemetry();

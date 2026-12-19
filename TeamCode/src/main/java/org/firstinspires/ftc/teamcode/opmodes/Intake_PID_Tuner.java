@@ -12,6 +12,7 @@ import org.firstinspires.ftc.teamcode.hardware.RobotHardware;
 import org.firstinspires.ftc.teamcode.subsystems.Drivetrain;
 import org.firstinspires.ftc.teamcode.subsystems.Intake;
 import org.firstinspires.ftc.teamcode.subsystems.Shooter;
+import org.firstinspires.ftc.teamcode.subsystems.Turret;
 import org.firstinspires.ftc.teamcode.util.FlowerWedge;
 
 /**
@@ -38,6 +39,7 @@ public class Intake_PID_Tuner extends OpMode {
     private Intake intake;
     private Shooter shooter;
     private Drivetrain drivetrain;
+    private Turret turret;
 
     private MovingStatistics loopTimes = new MovingStatistics(100);
     private ElapsedTime loopTimer = new ElapsedTime();
@@ -63,6 +65,7 @@ public class Intake_PID_Tuner extends OpMode {
         intake = new Intake(robot);
         shooter = new Shooter(robot);
         drivetrain = new Drivetrain(robot);
+        turret = new Turret(robot);
 
         telemetry.addLine("Intake & Shooter 4-Motor Power Tuner Initialized.");
         telemetry.addLine("G1: Drive & 4-Motor Tuning | G2: Flower Wedge Distance Control");
@@ -135,7 +138,7 @@ public class Intake_PID_Tuner extends OpMode {
         // Subsystem Heartbeats
         drivetrain.update();
         intake.update();
-        if (shooter != null) shooter.update();
+        if (shooter != null) shooter.update(intake, turret);
 
         // Telemetry Update
         updateTelemetry();

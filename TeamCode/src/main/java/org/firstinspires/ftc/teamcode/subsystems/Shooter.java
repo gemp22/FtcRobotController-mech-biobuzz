@@ -79,36 +79,17 @@ public class Shooter {
     private double targetHoodPosition = 0.493;
 
 
-    // --- CONSTRUCTORS ---
+    // --- CONSTRUCTOR ---
 
     /**
-     * Constructs the Shooter subsystem with default Intake and Turret instances.
+     * Constructs the Shooter subsystem without Intake and Turret dependencies.
      * @param robot The initialized RobotHardware instance.
      */
     public Shooter(RobotHardware robot) {
-        this(robot, new Intake(robot), new Turret(robot));
-    }
-
-    /**
-     * Constructs the Shooter subsystem with a shared Intake instance and default Turret.
-     * @param robot The initialized RobotHardware instance.
-     * @param intake The shared Intake subsystem instance.
-     */
-    public Shooter(RobotHardware robot, Intake intake) {
-        this(robot, intake, new Turret(robot));
-    }
-
-    /**
-     * Constructs the Shooter subsystem with shared Intake and Turret instances.
-     * @param robot The initialized RobotHardware instance.
-     * @param intake The shared Intake subsystem instance.
-     * @param turret The shared Turret subsystem instance.
-     */
-    public Shooter(RobotHardware robot, Intake intake, Turret turret) {
         this.motor1 = robot.shooterMotor1;
         this.motor2 = robot.shooterMotor2;
-        this.feeder = intake;
-        this.turret = turret;
+        this.feeder = null;
+        this.turret = null;
 
         if (this.motor1 != null) {
             this.motor1.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
@@ -132,9 +113,12 @@ public class Shooter {
     // --- SUBSYSTEM LIFECYCLE & UPDATE METHODS ---
 
     /**
-     * Periodic update method. Executes flywheel control and continuously updates hood servo position based on turret angle.
+     * Periodic update method with shared Intake and Turret parameters.
      */
-    public void update() {
+    public void update(Intake intake, Turret turret) {
+        this.feeder = intake;
+        this.turret = turret;
+
         if (currentShooterState == ShooterState.ON) {
             if (controlMode == ControlMode.PID) {
                 if (flyWheel1 != null) {
