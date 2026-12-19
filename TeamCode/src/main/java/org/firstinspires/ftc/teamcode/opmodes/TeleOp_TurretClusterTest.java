@@ -7,8 +7,12 @@ import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.util.ElapsedTime;
 import com.qualcomm.robotcore.util.MovingStatistics;
 
+import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
+import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
+import org.firstinspires.ftc.robotcore.external.navigation.Pose2D;
 import org.firstinspires.ftc.teamcode.hardware.RobotHardware;
 import org.firstinspires.ftc.teamcode.subsystems.Drivetrain;
+import org.firstinspires.ftc.teamcode.subsystems.FieldSimulator;
 import org.firstinspires.ftc.teamcode.subsystems.Intake;
 import org.firstinspires.ftc.teamcode.subsystems.Turret;
 import org.firstinspires.ftc.teamcode.util.Alliance;
@@ -20,16 +24,24 @@ public class TeleOp_TurretClusterTest extends OpMode {
     private Drivetrain drivetrain;
     private Turret turret;
     private Intake intake;
+    private FieldSimulator fieldSimulator;
     private RobotHardware robot;
 
     private final ElapsedTime loopTimer = new ElapsedTime();
     private final MovingStatistics loopTimes = new MovingStatistics(100);
 
     // Turret PIDF increments
-    private static final double TURRET_P_INCREMENT = 0.000001;
+    private static final double TURRET_P_INCREMENT = 0.001;
     private static final double TURRET_I_INCREMENT = 0.00002;
-    private static final double TURRET_D_INCREMENT = 0.0000001;
+    private static final double TURRET_D_INCREMENT = 0.0001;
     private static final double TURRET_F_INCREMENT = 0.001;
+
+    private enum DebugMode {
+        OFF,
+        TURRET_DEBUG,
+        FIELD_SIM
+    }
+    private DebugMode currentDebugMode = DebugMode.OFF;
 
     @Override
     public void init() {
@@ -38,8 +50,10 @@ public class TeleOp_TurretClusterTest extends OpMode {
         robot = new RobotHardware();
         robot.init(hardwareMap);
         drivetrain = new Drivetrain(robot);
+        drivetrain.setPosition(new Pose2D(DistanceUnit.INCH, 0, 0, AngleUnit.DEGREES, 0));
         turret = new Turret(robot);
         intake = new Intake(robot);
+        fieldSimulator = new FieldSimulator();
 
         if (robot.frontRightDrive != null) {
             robot.frontRightDrive.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
@@ -53,7 +67,7 @@ public class TeleOp_TurretClusterTest extends OpMode {
         telemetry.addLine("G1 Y: Track RED Alliance (LIMELIGHT_TRACKING)");
         telemetry.addLine("G1 Right Bumper: Start ODO_TRACKING (Aim at Hive via Odom)");
         telemetry.addLine("G1 Left Bumper: Set Intake Position UP");
-        telemetry.addLine("G1/G2 Back/Share: Toggle UDP Debug Plotter");
+        telemetry.addLine("G1/G2 Back/Share: Toggle Debug Mode (OFF -> TURRET_DEBUG -> FIELD_SIM)");
         telemetry.addLine("G2 D-Pad Up/Down: Tune Kf (+/-0.01) | D-Pad Left/Right: Tune Kv (+/-0.0005)");
         telemetry.addLine("G2 Y/A: Tune P | X/B: Tune I | R-Bump/Trig: Tune D | L-Bump/Trig: Tune F");
         telemetry.addLine("G2 back/start : FF Deadband -/+ 0.5°");
@@ -64,6 +78,7 @@ public class TeleOp_TurretClusterTest extends OpMode {
     @Override
     public void start() {
         intake.setIntakePosition(Intake.IntakePosition.UP);
+        setDebugMode(DebugMode.OFF);
     }
 
     @Override
@@ -78,6 +93,9 @@ public class TeleOp_TurretClusterTest extends OpMode {
         drivetrain.update();
         turret.update(drivetrain);
         intake.update();
+        if (fieldSimulator != null) {
+            fieldSimulator.update(drivetrain);
+        }
 
         // 2. Handle Controls
         handleControls();
@@ -122,16 +140,17 @@ public class TeleOp_TurretClusterTest extends OpMode {
             turret.startOdoTracking();
         }
 
-        // Toggle UDP Debug Plotter
-        if (gamepad1.backWasPressed()) {
-            turret.setDebug(!turret.isDebugEnabled());
+        // Toggle Debug Mode (OFF -> TURRET_DEBUG -> FIELD_SIM)
+        if (gamepad1.backWasPressed() || gamepad2.backWasPressed()) {
+            int nextOrdinal = (currentDebugMode.ordinal() + 1) % DebugMode.values().length;
+            setDebugMode(DebugMode.values()[nextOrdinal]);
         }
 
         // Gamepad 2: Turret PIDFV Tuning (D-Pad U/D for Kf, D-Pad R/L for Kv)
         if (gamepad2.dpadUpWasPressed()) turret.incrementKf(0.01);
         if (gamepad2.dpadDownWasPressed()) turret.incrementKf(-0.01);
-        if (gamepad2.dpadRightWasPressed()) turret.incrementKv(0.0005);
-        if (gamepad2.dpadLeftWasPressed()) turret.incrementKv(-0.0005);
+        if (gamepad2.dpadRightWasPressed()) turret.incrementKv(0.001);
+        if (gamepad2.dpadLeftWasPressed()) turret.incrementKv(-0.001);
 
         // Gamepad 2: Turret PID Tuning (Y/A for P, X/B for I, R-Bump/Trig for D, L-Bump/Trig for F)
         if (gamepad2.yWasPressed()) turret.incrementP(TURRET_P_INCREMENT);
@@ -145,9 +164,6 @@ public class TeleOp_TurretClusterTest extends OpMode {
 
         if (gamepad2.startWasPressed()) {
             turret.incrementFeedforwardDeadband(0.5);
-        }
-        if (gamepad2.backWasPressed()) {
-            turret.incrementFeedforwardDeadband(-0.5);
         }
 
         double stickX = gamepad2.left_stick_x;
@@ -163,7 +179,14 @@ public class TeleOp_TurretClusterTest extends OpMode {
     private void updateTelemetry() {
         telemetry.addData("Loop (Hz)", "%.1f", 1 / (loopTimes.getMean() / 1e9));
         telemetry.addData("Drivetrain Busy", drivetrain.isBusy());
+        telemetry.addData("Debug Mode", currentDebugMode.toString());
         telemetry.addData("UDP Debug Plotter", turret.isDebugEnabled() ? "ACTIVE (192.168.43.100:7778)" : "OFF");
+
+        Pose2D pose = drivetrain.getPose();
+        telemetry.addData("Robot Pose", "X: %.1f in | Y: %.1f in | H: %.1f°",
+                pose.getX(DistanceUnit.INCH),
+                pose.getY(DistanceUnit.INCH),
+                pose.getHeading(AngleUnit.DEGREES));
 
         telemetry.addData("Turret Control Mode", turret.getControlMode());
         telemetry.addData("Turret Current Pos", "%.1f deg (%d ticks)", turret.getTurretPosition(), (int)Math.round(turret.getTurretPosition() * 83.43));
@@ -206,11 +229,35 @@ public class TeleOp_TurretClusterTest extends OpMode {
         telemetry.update();
     }
 
+    private void setDebugMode(DebugMode mode) {
+        currentDebugMode = mode;
+        turret.setDebug(false);
+        if (fieldSimulator != null) {
+            fieldSimulator.setActive(false);
+        }
+
+        switch (mode) {
+            case OFF:
+                break;
+            case TURRET_DEBUG:
+                turret.setDebug(true);
+                break;
+            case FIELD_SIM:
+                if (fieldSimulator != null) {
+                    fieldSimulator.setActive(true);
+                }
+                break;
+        }
+    }
+
     @Override
     public void stop() {
         drivetrain.stop();
         turret.stop();
         intake.stop();
         turret.closeDebug();
+        if (fieldSimulator != null) {
+            fieldSimulator.setActive(false);
+        }
     }
 }

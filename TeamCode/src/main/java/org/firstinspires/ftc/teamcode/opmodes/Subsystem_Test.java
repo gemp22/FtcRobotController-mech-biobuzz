@@ -19,6 +19,7 @@ import org.firstinspires.ftc.vision.VisionPortal;
 import org.firstinspires.ftc.vision.apriltag.AprilTagDetection;
 import org.firstinspires.ftc.vision.apriltag.AprilTagProcessor;
 import org.firstinspires.ftc.vision.apriltag.AprilTagSingleDetection;
+import org.firstinspires.ftc.teamcode.util.Alliance;
 
 import java.util.List;
 import java.util.Locale;
@@ -205,6 +206,9 @@ public class Subsystem_Test extends OpMode {
     @Override
     public void start() {
         intake.stop();
+//        turret.startOdoTracking();
+//        turret.setAllianceToTrack(Alliance.Color.BLUE);
+
         if (shooter != null) shooter.stop();
 
         System.out.printf("SUBSYSTEM TEST START: Variant=%s, Title=%s%n",

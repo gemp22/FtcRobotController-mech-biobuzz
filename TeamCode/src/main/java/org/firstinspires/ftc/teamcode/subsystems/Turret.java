@@ -86,7 +86,7 @@ public class Turret {
     private Limelight3A limelight;
     private final LimelightClusterTracker clusterTracker;
 
-    private final PIDFVController pidController = new PIDFVController(0.0000, 0.0, 0.0000, 0.08, 0.001);
+    private final PIDFVController pidController = new PIDFVController(0.003, 0.0, 0.0004, 0.079, 0.001);
     private final ElapsedTime velocityTimer = new ElapsedTime();
     private double lastTargetPosition = 0.0;
 
@@ -205,7 +205,7 @@ public class Turret {
             if (turretServo != null) turretServo.setPower(Range.clip(power, -1.0, 1.0));
 
             if (isDebugEnabled && plotClient != null) {
-                sendDebugPlot(targetPosition, currentPos, power);
+                sendDebugPlot(targetPosition, currentPos, power, targetVelocity);
             }
             return;
         }
@@ -219,20 +219,21 @@ public class Turret {
         }
 
         if (isDebugEnabled && plotClient != null) {
-            sendDebugPlot(targetPosition, currentPos, output);
+            sendDebugPlot(targetPosition, currentPos, output, targetVelocity);
         }
     }
 
-    private void sendDebugPlot(double targetDeg, double currentDeg, double power) {
+    private void sendDebugPlot(double targetDeg, double currentDeg, double power, double targetVelocity) {
         long time = System.currentTimeMillis();
         plotClient.sendLineY(time, targetDeg, 1);       // Left Y-Axis: Target position (deg)
         plotClient.sendLineY(time, currentDeg, 2);      // Left Y-Axis: Current position (deg)
-//        plotClient.sendLineY2(time, power, 1);            // Right Y-Axis: Servo output power
+        plotClient.sendLineY2(time, targetVelocity, 1);   // Right Y-Axis: Target velocity (deg/s)
         plotClient.sendLineY(time, tx, 3);
 
         plotClient.sendKeyValue(time, "Turret Target Deg", String.format(Locale.US, "%.1f", targetDeg));
         plotClient.sendKeyValue(time, "Turret Current Deg", String.format(Locale.US, "%.1f", currentDeg));
         plotClient.sendKeyValue(time, "Turret Servo Power", String.format(Locale.US, "%.3f", power));
+        plotClient.sendKeyValue(time, "Target Velocity", String.format(Locale.US, "%.1f deg/s", targetVelocity));
         plotClient.sendKeyValue(time, "tx", String.format(Locale.US, "%.3f", tx));
     }
 
@@ -568,12 +569,12 @@ public class Turret {
                     long initTime = System.currentTimeMillis();
                     plotClient.sendYUnits(initTime, "Degrees");
                     plotClient.sendYLimits(initTime, 180.0, -180.0);
-                    plotClient.sendYUnits2(initTime + 1, "Servo Power");
-                    plotClient.sendYLimits2(initTime + 1, 1.0, -1.0);
+                    plotClient.sendYUnits2(initTime + 1, "Target Velocity (deg/s)");
+                    plotClient.sendYLimits2(initTime + 1, 500.0, -500.0);
 
                     plotClient.sendSeriesNameLine(initTime + 2, "Turret Target Deg", 1);
                     plotClient.sendSeriesNameLine(initTime + 3, "Turret Current Deg", 2);
-                    plotClient.sendSeriesNameLine2(initTime + 4, "Turret Servo Power", 1);
+                    plotClient.sendSeriesNameLine2(initTime + 4, "Target Velocity", 1);
 
                     plotClient.sendTextMarker(initTime + 5, "Turret Subsystem Debug Enabled", "top");
                 }
