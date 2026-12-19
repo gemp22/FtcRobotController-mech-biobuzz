@@ -189,6 +189,10 @@ public class TeleOp_TurretClusterTest extends OpMode {
                 pose.getHeading(AngleUnit.DEGREES));
 
         telemetry.addData("Turret Control Mode", turret.getControlMode());
+        if (turret.getControlMode() == Turret.ControlMode.ODO_TRACKING) {
+            double distToHive = drivetrain.getDistanceFromHive(turret.getAllianceToTrack());
+            telemetry.addData("Distance to Hive", "%.1f inches", distToHive);
+        }
         telemetry.addData("Turret Current Pos", "%.1f deg (%d ticks)", turret.getTurretPosition(), (int)Math.round(turret.getTurretPosition() * 83.43));
         telemetry.addData("Turret Target Pos", "%.1f deg (%d ticks)", turret.getTargetPosition(), (int)Math.round(turret.getTargetPosition() * 83.43));
         telemetry.addData("Turret At Target?", turret.atTarget());

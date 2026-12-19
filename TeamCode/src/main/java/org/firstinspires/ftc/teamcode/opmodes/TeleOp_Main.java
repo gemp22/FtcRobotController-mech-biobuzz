@@ -251,12 +251,16 @@ public class TeleOp_Main extends OpMode {
     private void updateTelemetryReport() {
         telemetry.addData("Match Time", "%.1f s", matchTimer.seconds());
         telemetry.addData("Loop Freq (Hz)", "%.1f", 1 / (loopTimes.getMean() / 1e9));
-        telemetry.addData("Alliance", currentAlliance.toString());
+        telemetry.addData("Alliance Color", currentAlliance.toString());
         telemetry.addData("Debug Mode", currentDebugMode.toString());
 
         Pose2D pose = drivetrain.getPose();
-        telemetry.addData("Position", "X:%.1f Y:%.1f H:%.1f°",
+        telemetry.addData("Robot Pose", "X: %.1f in | Y: %.1f in | H: %.1f°",
                 pose.getX(DistanceUnit.INCH), pose.getY(DistanceUnit.INCH), pose.getHeading(AngleUnit.DEGREES));
+
+        double distToHive = drivetrain.getDistanceFromHive(currentAlliance);
+        double angleToHive = drivetrain.getAngleToHive(currentAlliance);
+        telemetry.addData("Hive Targeting", "Dist: %.1f in | Angle: %.1f°", distToHive, angleToHive);
 
         telemetry.addData("Intake Preset", intake.getIntakePosition());
         telemetry.addData("Lift State", intake.getLiftState());
