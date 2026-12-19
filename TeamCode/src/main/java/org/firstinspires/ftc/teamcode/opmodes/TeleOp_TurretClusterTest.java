@@ -57,7 +57,7 @@ public class TeleOp_TurretClusterTest extends OpMode {
         telemetry.addLine("G2 D-Pad Up/Right/Left/Down: Turret 0° / 90° / -90° / 180°");
         telemetry.addLine("G2 Y/A: Tune P | X/B: Tune I | R-Bump/Trig: Tune D | L-Bump/Trig: Tune F");
         telemetry.addLine("G2 back/start : FF Deadband -/+ 0.5°");
-        telemetry.addLine("G2 Left Stick X: Turret Manual Power");
+        telemetry.addLine("G2 Left Stick (Polar): Aim Turret (Up=0°, Left=-90°, Right=90°, Down=180°)");
         telemetry.update();
     }
 
@@ -158,9 +158,13 @@ public class TeleOp_TurretClusterTest extends OpMode {
             turret.incrementFeedforwardDeadband(-0.5);
         }
 
-        double manualStick = gamepad2.left_stick_x;
-        if (Math.abs(manualStick) > 0.05) {
-            turret.setPower(manualStick);
+        double stickX = gamepad2.left_stick_x;
+        double stickY = -gamepad2.left_stick_y;
+        double mag = Math.hypot(stickX, stickY);
+        if (mag > 0.2) {
+            double angleRad = Math.atan2(stickX, stickY);
+            double targetDeg = Math.toDegrees(angleRad);
+            turret.setTargetPosition(targetDeg);
         }
     }
 
