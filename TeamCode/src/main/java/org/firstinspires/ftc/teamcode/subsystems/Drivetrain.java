@@ -43,8 +43,12 @@ public class Drivetrain {
     // --- Hive Constants & Helper ---
     private static final double HIVE_X_FRONT = -15.5;
     private static final double HIVE_X_BACK = 15.5;
-    private static final double HIVE_Y_RED = 11.0;
-    private static final double HIVE_Y_BLUE = -11.0;
+    private static final double HIVE_Y_RED_CENTER = 11.0;
+    private static final double HIVE_Y_RED_LEFT = 21.0;
+    private static final double HIVE_Y_RED_RIGHT = 1.0;
+    private static final double HIVE_Y_BLUE_CENTER = -11.0;
+    private static final double HIVE_Y_BLUE_LEFT = -1.0;
+    private static final double HIVE_Y_BLUE_RIGHT = -21.0;
 
     /**
      * Helper class representing 2D field coordinates (X, Y) for hives.
@@ -372,9 +376,29 @@ public class Drivetrain {
     }
 
     private HiveCoord getTargetHiveCoords(Alliance.Color alliance) {
-        double x = (getFieldArea() == FieldArea.FRONT) ? HIVE_X_FRONT : HIVE_X_BACK;
-        double y = (alliance == Alliance.Color.BLUE) ? HIVE_Y_BLUE : HIVE_Y_RED;
-        return new HiveCoord(x, y);
+        FieldArea area = getFieldArea();
+        double robotY = cachedPose.getY(DistanceUnit.INCH);
+
+        double x = (area == FieldArea.FRONT) ? HIVE_X_FRONT : HIVE_X_BACK;
+        double centerY = (alliance == Alliance.Color.BLUE) ? HIVE_Y_BLUE_CENTER : HIVE_Y_RED_CENTER;
+        double leftCornerY = (alliance == Alliance.Color.BLUE) ? HIVE_Y_BLUE_LEFT : HIVE_Y_RED_LEFT;
+        double rightCornerY = (alliance == Alliance.Color.BLUE) ? HIVE_Y_BLUE_RIGHT : HIVE_Y_RED_RIGHT;
+
+        double deltaY = robotY - centerY;
+        double maxOffsetDist = 59.0; // inches off center to reach corner
+        double targetY;
+
+        if (Math.abs(deltaY) <= 0.0) {
+            targetY = centerY;
+        } else if (deltaY > 0) {
+            double progress = Math.min(1.0, deltaY / maxOffsetDist);
+            targetY = centerY + progress * (leftCornerY - centerY);
+        } else {
+            double progress = Math.min(1.0, -deltaY / maxOffsetDist);
+            targetY = centerY - progress * (centerY - rightCornerY);
+        }
+
+        return new HiveCoord(x, targetY);
     }
 
     /**

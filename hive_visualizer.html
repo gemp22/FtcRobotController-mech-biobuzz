@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>FTC Dynamic Hive Targeting Visualizer</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #1e1e1e;
+            color: #fff;
+            text-align: center;
+            margin: 0;
+            padding: 20px;
+        }
+        h1 { margin-bottom: 5px; }
+        .container {
+            display: flex;
+            justify-content: center;
+            gap: 20px;
+            flex-wrap: wrap;
+            margin-top: 20px;
+        }
+        canvas {
+            background: #2b2b2b;
+            border: 2px solid #555;
+            box-shadow: 0 0 20px rgba(0,0,0,0.5);
+        }
+        .controls {
+            background: #2b2b2b;
+            padding: 20px;
+            border-radius: 8px;
+            border: 1px solid #444;
+            text-align: left;
+            width: 320px;
+        }
+        .controls label {
+            display: block;
+            margin-top: 15px;
+            font-weight: bold;
+        }
+        .controls input[type="range"] {
+            width: 100%;
+            margin-top: 5px;
+        }
+        .controls select {
+            width: 100%;
+            padding: 8px;
+            margin-top: 5px;
+            background: #333;
+            color: #fff;
+            border: 1px solid #555;
+            border-radius: 4px;
+        }
+        .stats {
+            margin-top: 15px;
+            font-family: monospace;
+            background: #181818;
+            padding: 10px;
+            border-radius: 4px;
+            border: 1px solid #333;
+        }
+    </style>
+</head>
+<body>
+    <h1>FTC Dynamic Hive Targeting Visualizer</h1>
+    <p>Slide robot X/Y positions. Field is rotated 90° CCW (Front at Bottom, Back at Top).</p>
+
+    <div class="container">
+        <canvas id="fieldCanvas" width="600" height="600"></canvas>
+
+        <div class="controls">
+            <label for="allianceSelect">Alliance Color:</label>
+            <select id="allianceSelect">
+                <option value="RED">RED</option>
+                <option value="BLUE">BLUE</option>
+            </select>
+
+            <label for="robotX">Robot X Position: <span id="robotXVal">-15.5</span> in</label>
+            <input type="range" id="robotX" min="-72" max="72" step="0.5" value="-15.5">
+
+            <label for="robotY">Robot Y Position: <span id="robotYVal">30</span> in</label>
+            <input type="range" id="robotY" min="-72" max="72" step="0.5" value="30">
+
+            <div class="stats">
+                <strong>Calculated Target:</strong><br>
+                Hive X: <span id="targetX">-15.5</span> in<br>
+                Hive Target Y: <span id="targetY">21.0</span> in<br>
+                Distance: <span id="distVal">0.0</span> in
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('fieldCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // Field dimensions: 144" x 144", center at (0,0)
+        const fieldSizeInches = 144;
+        const canvasSize = 600;
+        const scale = canvasSize / fieldSizeInches;
+
+        // Convert field inches to canvas pixels with 90 deg CCW rotation (Front at bottom, Back at top)
+        function toCanvasX(inchX, inchY) {
+            return canvasSize / 2 + inchY * scale;
+        }
+        function toCanvasY(inchX, inchY) {
+            return canvasSize / 2 - inchX * scale;
+        }
+
+        // Hive definitions
+        const HIVE_X_FRONT = -15.5;
+        const HIVE_X_BACK = 15.5;
+        const HIVE_Y_RED_CENTER = 11.0;
+        const HIVE_Y_RED_LEFT = 21.0;
+        const HIVE_Y_RED_RIGHT = 1.0;
+        const HIVE_Y_BLUE_CENTER = -11.0;
+        const HIVE_Y_BLUE_LEFT = -1.0;
+        const HIVE_Y_BLUE_RIGHT = -21.0;
+
+        function drawField() {
+            ctx.clearRect(0, 0, canvasSize, canvasSize);
+
+            // Field Background
+            ctx.fillStyle = '#222';
+            ctx.fillRect(0, 0, canvasSize, canvasSize);
+
+            // Grid lines / Center lines
+            ctx.strokeStyle = '#444';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(0, canvasSize / 2); ctx.lineTo(canvasSize, canvasSize / 2);
+            ctx.moveTo(canvasSize / 2, 0); ctx.lineTo(canvasSize / 2, canvasSize);
+            ctx.stroke();
+
+            // Field border (144x144)
+            ctx.strokeStyle = '#666';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(0, 0, canvasSize, canvasSize);
+
+            // Labels for Front (Bottom) and Back (Top)
+            ctx.fillStyle = '#aaa';
+            ctx.font = '14px Arial';
+            ctx.textAlign = 'center';
+            ctx.fillText('BACK (X > 0)', canvasSize / 2, 25);
+            ctx.fillText('FRONT (X < 0)', canvasSize / 2, canvasSize - 15);
+
+            // Draw Hives & Corners
+            drawHive(HIVE_X_FRONT, HIVE_Y_RED_CENTER, HIVE_Y_RED_LEFT, HIVE_Y_RED_RIGHT, 'Front Red');
+            drawHive(HIVE_X_FRONT, HIVE_Y_BLUE_CENTER, HIVE_Y_BLUE_LEFT, HIVE_Y_BLUE_RIGHT, 'Front Blue');
+            drawHive(HIVE_X_BACK, HIVE_Y_RED_CENTER, HIVE_Y_RED_LEFT, HIVE_Y_RED_RIGHT, 'Back Red');
+            drawHive(HIVE_X_BACK, HIVE_Y_BLUE_CENTER, HIVE_Y_BLUE_LEFT, HIVE_Y_BLUE_RIGHT, 'Back Blue');
+        }
+
+        function drawHive(x, centerY, leftY, rightY, label) {
+            const cx = toCanvasX(x, centerY);
+            const cy = toCanvasY(x, centerY);
+            const lx = toCanvasX(x, leftY);
+            const ly = toCanvasY(x, leftY);
+            const rx = toCanvasX(x, rightY);
+            const ry = toCanvasY(x, rightY);
+
+            // Hive wall line (Left to Right corners)
+            ctx.strokeStyle = '#888';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(lx, ly);
+            ctx.lineTo(rx, ry);
+            ctx.stroke();
+
+            // Left Corner
+            ctx.fillStyle = '#ff5555';
+            ctx.beginPath();
+            ctx.arc(lx, ly, 5, 0, 2 * Math.PI);
+            ctx.fill();
+
+            // Right Corner
+            ctx.fillStyle = '#5555ff';
+            ctx.beginPath();
+            ctx.arc(rx, ry, 5, 0, 2 * Math.PI);
+            ctx.fill();
+
+            // Center
+            ctx.fillStyle = '#ffaa00';
+            ctx.beginPath();
+            ctx.arc(cx, cy, 6, 0, 2 * Math.PI);
+            ctx.fill();
+
+            ctx.fillStyle = '#aaa';
+            ctx.font = '12px Arial';
+            ctx.textAlign = 'center';
+
+            // Front hives (x < 0) -> label ABOVE (towards center / top of canvas)
+            // Back hives (x > 0) -> label BELOW (towards center / bottom of canvas)
+            const textOffsetY = (x < 0) ? -16 : 22;
+            ctx.fillText(label, cx, cy + textOffsetY);
+        }
+
+        function update() {
+            const alliance = document.getElementById('allianceSelect').value;
+            const robotX = parseFloat(document.getElementById('robotX').value);
+            const robotY = parseFloat(document.getElementById('robotY').value);
+
+            document.getElementById('robotXVal').innerText = robotX.toFixed(1);
+            document.getElementById('robotYVal').innerText = robotY.toFixed(1);
+
+            // Determine field area (Front if X < 0, Back if X >= 0)
+            const isFront = robotX < 0;
+            const hiveX = isFront ? HIVE_X_FRONT : HIVE_X_BACK;
+
+            const centerY = (alliance === 'BLUE') ? HIVE_Y_BLUE_CENTER : HIVE_Y_RED_CENTER;
+            const leftCornerY = (alliance === 'BLUE') ? HIVE_Y_BLUE_LEFT : HIVE_Y_RED_LEFT;
+            const rightCornerY = (alliance === 'BLUE') ? HIVE_Y_BLUE_RIGHT : HIVE_Y_RED_RIGHT;
+
+            const deltaY = robotY - centerY;
+            const maxOffsetDist = 59.0;
+            let targetY;
+
+            if (Math.abs(deltaY) <= 0.0) {
+                targetY = centerY;
+            } else if (deltaY > 0) {
+                const progress = Math.min(1.0, deltaY / maxOffsetDist);
+                targetY = centerY + progress * (leftCornerY - centerY);
+            } else {
+                const progress = Math.min(1.0, -deltaY / maxOffsetDist);
+                targetY = centerY - progress * (centerY - rightCornerY);
+            }
+
+            document.getElementById('targetX').innerText = hiveX.toFixed(1);
+            document.getElementById('targetY').innerText = targetY.toFixed(1);
+
+            // Distance calculation
+            const dist = Math.hypot(hiveX - robotX, targetY - robotY);
+            document.getElementById('distVal').innerText = dist.toFixed(1);
+
+            // Redraw field
+            drawField();
+
+            // Draw Robot
+            const rx = toCanvasX(robotX, robotY);
+            const ry = toCanvasY(robotX, robotY);
+            ctx.fillStyle = '#00ffcc';
+            ctx.beginPath();
+            ctx.arc(rx, ry, 8, 0, 2 * Math.PI);
+            ctx.fill();
+            ctx.fillStyle = '#fff';
+            ctx.textAlign = 'center';
+            ctx.fillText('Robot', rx, ry - 14);
+
+            // Draw Target Point on Hive Wall
+            const tx = toCanvasX(hiveX, targetY);
+            const ty = toCanvasY(hiveX, targetY);
+            ctx.fillStyle = '#ff00ff';
+            ctx.beginPath();
+            ctx.arc(tx, ty, 7, 0, 2 * Math.PI);
+            ctx.fill();
+            ctx.fillText('Target', tx, ty - 14);
+
+            // Draw Dotted Line from Robot to Target Point
+            ctx.strokeStyle = '#ff00ff';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([5, 5]);
+            ctx.beginPath();
+            ctx.moveTo(rx, ry);
+            ctx.lineTo(tx, ty);
+            ctx.stroke();
+            ctx.setLineDash([]); // Reset line dash
+        }
+
+        document.getElementById('allianceSelect').addEventListener('change', update);
+        document.getElementById('robotX').addEventListener('input', update);
+        document.getElementById('robotY').addEventListener('input', update);
+
+        // Initial draw
+        update();
+    </script>
+</body>
+</html>
