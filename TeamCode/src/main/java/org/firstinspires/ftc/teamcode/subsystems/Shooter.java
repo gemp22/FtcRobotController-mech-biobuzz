@@ -73,7 +73,6 @@ public class Shooter {
     private double shooter2Power = 0.0;
     private double shooter1TargetRPM = 3500.0;
     private double shooter2TargetRPM = 3500.0;
-    private double forwardRPM = 2200.0;
 
     // Hood servo state
     private double targetHoodPosition = 0.493;
@@ -234,14 +233,6 @@ public class Shooter {
 
     public double getShooter2TargetRPM() {
         return shooter2TargetRPM;
-    }
-
-    public void setForwardRPM(double rpm) {
-        this.forwardRPM = rpm;
-    }
-
-    public double getForwardRPM() {
-        return forwardRPM;
     }
 
     // --- HOOD STATE & NON-CONCENTRIC TURRET DISTANCE ADJUSTMENT ---
