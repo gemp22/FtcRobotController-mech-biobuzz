@@ -10,6 +10,7 @@ import com.qualcomm.robotcore.util.Range;
 import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.firstinspires.ftc.robotcore.external.navigation.CurrentUnit;
 import org.firstinspires.ftc.teamcode.hardware.RobotHardware;
+import org.firstinspires.ftc.teamcode.util.Alliance;
 import org.firstinspires.ftc.teamcode.util.FlyWheel;
 import org.firstinspires.ftc.teamcode.util.TurretDistance;
 
@@ -28,7 +29,9 @@ public class Shooter {
      */
     public enum ControlMode {
         POWER,
-        PID
+        PID,
+        AUTO_POLLEN,
+        AUTO_NECTAR
     }
 
     /**
@@ -46,6 +49,31 @@ public class Shooter {
     // Hood position calibration constants for non-concentric turret distance correction
     public static final double HOOD_FAR_REF_POS = 0.493;
     public static final double HOOD_NEAR_REF_POS = 0.511;
+
+    // --- Reference Distance & Calibration Constants (Tunable) ---
+    private static final double DIST_NEAR = 30.0;
+    private static final double DIST_MID = 60.0;
+    private static final double DIST_FAR = 90.0;
+
+    // Pollen (Small balls) reference points
+    private static final double POLLEN_NEAR_RPM = 2200.0;
+    private static final double POLLEN_NEAR_HOOD = 0.40;
+    private static final double POLLEN_MID_RPM = 2800.0;
+    private static final double POLLEN_MID_HOOD = 0.44;
+    private static final double POLLEN_FAR_RPM = 3500.0;
+    private static final double POLLEN_FAR_HOOD = 0.493;
+
+    // Nectar (Bigger balls) reference points
+    private static final double NECTAR_NEAR_RPM = 2800.0;
+    private static final double NECTAR_NEAR_HOOD = 0.42;
+    private static final double NECTAR_MID_RPM = 3500.0;
+    private static final double NECTAR_MID_HOOD = 0.46;
+    private static final double NECTAR_FAR_RPM = 4200.0;
+    private static final double NECTAR_FAR_HOOD = 0.51;
+
+    // Tolerances
+    private static final double RPM_TOLERANCE = 50.0;
+    private static final double HOOD_TOLERANCE = 0.001;
 
 
     // --- HARDWARE & SUBCONTROLLERS ---
@@ -67,6 +95,7 @@ public class Shooter {
     // Subsystem states
     private ControlMode controlMode = ControlMode.PID;
     private ShooterState currentShooterState = ShooterState.ON;
+    private Alliance.Color autoAlliance = Alliance.Color.BLUE;
 
     // Motor & PID targets
     private double shooter1Power = 0.0;
@@ -90,17 +119,13 @@ public class Shooter {
         this.feeder = null;
         this.turret = null;
 
-        if (this.motor1 != null) {
-            this.motor1.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
-            this.motor1.setDirection(DcMotorSimple.Direction.FORWARD);
-            this.motor1.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
-        }
+        this.motor1.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
+        this.motor1.setDirection(DcMotorSimple.Direction.FORWARD);
+        this.motor1.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
 
-        if (this.motor2 != null) {
-            this.motor2.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
-            this.motor2.setDirection(DcMotorSimple.Direction.REVERSE);
-            this.motor2.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
-        }
+        this.motor2.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
+        this.motor2.setDirection(DcMotorSimple.Direction.REVERSE);
+        this.motor2.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
 
         this.flyWheel1 = new FlyWheel(motor1, FlyWheel.FlyWheelNum.ONE);
         this.flyWheel2 = new FlyWheel(motor2, FlyWheel.FlyWheelNum.TWO);
@@ -112,14 +137,19 @@ public class Shooter {
     // --- SUBSYSTEM LIFECYCLE & UPDATE METHODS ---
 
     /**
-     * Periodic update method with shared Intake and Turret parameters.
+     * Periodic update method with shared Intake, Turret, and Drivetrain parameters.
      */
-    public void update(Intake intake, Turret turret) {
+    public void update(Intake intake, Turret turret, Drivetrain drivetrain) {
         this.feeder = intake;
         this.turret = turret;
 
+        if (controlMode == ControlMode.AUTO_POLLEN || controlMode == ControlMode.AUTO_NECTAR) {
+            double distance = drivetrain.getDistanceFromHive(autoAlliance);
+            interpolateAndApplyAutoShot(distance, controlMode == ControlMode.AUTO_POLLEN);
+        }
+
         if (currentShooterState == ShooterState.ON) {
-            if (controlMode == ControlMode.PID) {
+            if (controlMode == ControlMode.PID || controlMode == ControlMode.AUTO_POLLEN || controlMode == ControlMode.AUTO_NECTAR) {
                 flyWheel1.update();
                 flyWheel2.update();
             } else {
@@ -134,6 +164,49 @@ public class Shooter {
         applyHoodPosition();
     }
 
+    private void interpolateAndApplyAutoShot(double distance, boolean isPollen) {
+        double rpm1, rpm2, rpm3;
+        double hood1, hood2, hood3;
+
+        if (isPollen) {
+            rpm1 = POLLEN_NEAR_RPM; hood1 = POLLEN_NEAR_HOOD;
+            rpm2 = POLLEN_MID_RPM; hood2 = POLLEN_MID_HOOD;
+            rpm3 = POLLEN_FAR_RPM; hood3 = POLLEN_FAR_HOOD;
+        } else {
+            rpm1 = NECTAR_NEAR_RPM; hood1 = NECTAR_NEAR_HOOD;
+            rpm2 = NECTAR_MID_RPM; hood2 = NECTAR_MID_HOOD;
+            rpm3 = NECTAR_FAR_RPM; hood3 = NECTAR_FAR_HOOD;
+        }
+
+        double targetRPM;
+        double targetHood;
+
+        if (distance <= DIST_NEAR) {
+            targetRPM = rpm1;
+            targetHood = hood1;
+        } else if (distance <= DIST_MID) {
+            double t = (distance - DIST_NEAR) / (DIST_MID - DIST_NEAR);
+            targetRPM = rpm1 + t * (rpm2 - rpm1);
+            targetHood = hood1 + t * (hood2 - hood1);
+        } else if (distance <= DIST_FAR) {
+            double t = (distance - DIST_MID) / (DIST_FAR - DIST_MID);
+            targetRPM = rpm2 + t * (rpm3 - rpm2);
+            targetHood = hood2 + t * (hood3 - hood2);
+        } else {
+            targetRPM = rpm3;
+            targetHood = hood3;
+        }
+
+        // Apply with tolerances (50 RPM, 0.001 hood)
+        if (Math.abs(targetRPM - shooter1TargetRPM) > RPM_TOLERANCE || Math.abs(targetRPM - shooter2TargetRPM) > RPM_TOLERANCE) {
+            setTargetRPMs(targetRPM, targetRPM);
+        }
+
+        if (Math.abs(targetHood - targetHoodPosition) > HOOD_TOLERANCE) {
+            setHoodPosition(targetHood);
+        }
+    }
+
     /**
      * Stops all shooter motors and resets power and RPM setpoints to zero.
      */
@@ -144,8 +217,8 @@ public class Shooter {
         shooter2TargetRPM = 0.0;
         motor1.setPower(0.0);
         motor2.setPower(0.0);
-//        flyWheel1.stop();
-//        flyWheel2.stop();
+        flyWheel1.stop();
+        flyWheel2.stop();
     }
 
 
@@ -153,6 +226,16 @@ public class Shooter {
 
     public void setShooterState(ShooterState state) {
         this.currentShooterState = state;
+    }
+
+    public void setShootPollen(Alliance.Color alliance) {
+        this.controlMode = ControlMode.AUTO_POLLEN;
+        this.autoAlliance = alliance;
+    }
+
+    public void setShootNectar(Alliance.Color alliance) {
+        this.controlMode = ControlMode.AUTO_NECTAR;
+        this.autoAlliance = alliance;
     }
 
     public void setFeeder(Intake feeder) {
@@ -168,9 +251,7 @@ public class Shooter {
     }
 
     public void shoot(boolean shoot) {
-        if (feeder != null) {
-            feeder.shoot(shoot);
-        }
+        feeder.shoot(shoot);
     }
 
     public ShooterState getShooterState() {
@@ -180,17 +261,13 @@ public class Shooter {
     public void setControlMode(ControlMode mode) {
         this.controlMode = mode;
         if (mode == ControlMode.POWER) {
-            if (flyWheel1 != null) {
-                flyWheel1.setControlMode(FlyWheel.ControlMode.MANUAL);
-                flyWheel1.setRPM(0);
-            }
-            if (flyWheel2 != null) {
-                flyWheel2.setControlMode(FlyWheel.ControlMode.MANUAL);
-                flyWheel2.setRPM(0);
-            }
+            flyWheel1.setControlMode(FlyWheel.ControlMode.MANUAL);
+            flyWheel1.setRPM(0);
+            flyWheel2.setControlMode(FlyWheel.ControlMode.MANUAL);
+            flyWheel2.setRPM(0);
         } else {
-            if (flyWheel1 != null) flyWheel1.setControlMode(FlyWheel.ControlMode.PID);
-            if (flyWheel2 != null) flyWheel2.setControlMode(FlyWheel.ControlMode.PID);
+            flyWheel1.setControlMode(FlyWheel.ControlMode.PID);
+            flyWheel2.setControlMode(FlyWheel.ControlMode.PID);
         }
     }
 
@@ -200,11 +277,6 @@ public class Shooter {
 
     public void toggleControlMode() {
         setControlMode(controlMode == ControlMode.PID ? ControlMode.POWER : ControlMode.PID);
-    }
-
-    public void setShooterTargetRPM(double rpm) {
-        setShooter1TargetRPM(rpm);
-        setShooter2TargetRPM(rpm);
     }
 
     // RPM target state
@@ -244,10 +316,6 @@ public class Shooter {
      */
     public double calculateAdjustedHoodPosition(double baseTargetPos) {
         double clippedBase = Range.clip(baseTargetPos, 0.0, 1.0);
-        if (turret == null) {
-            return clippedBase;
-        }
-
         double turretAngleDeg = turret.getTurretAngleDeg();
         double normDist = TurretDistance.normalizedDistance(turretAngleDeg);
 
@@ -255,9 +323,6 @@ public class Shooter {
         double nearness = Range.clip((1.0 - normDist) / (1.0 - minNorm), 0.0, 1.0);
 
         double hoodOffset = nearness * (HOOD_NEAR_REF_POS - HOOD_FAR_REF_POS);
-
-//        System.out.printf(Locale.US, "ALEJANDRO clippedBase:%.3f turretAngleDeg:%.3f normDist:%.3f minNorm:%.3f nearness:%.3f hoodOffset:%.3f adjus:%.3f %n",
-//                clippedBase,turretAngleDeg,normDist,minNorm,nearness,hoodOffset,Range.clip(clippedBase + hoodOffset, 0.0, 0.7));
 
         return Range.clip(clippedBase + hoodOffset, 0.0, 0.7);
     }
@@ -285,162 +350,78 @@ public class Shooter {
     }
 
 
-    // --- TESTING, DIAGNOSTICS & TELEMETRY METHODS ---
+    // --- TELEMETRY & DEBUGGING ---
 
-    // Direct power testing
+    public void setDebug(boolean enable) {
+        if (enable) {
+            flyWheel1.setDebug(true);
+            flyWheel2.setDebug(true);
+        } else {
+            flyWheel1.setDebug(false);
+            flyWheel2.setDebug(false);
+        }
+    }
+
+    // Diagnostics Telemetry
+    public void addTelemetry(Telemetry telemetry) {
+        telemetry.addLine("=== SHOOTER SUBSYSTEM DIAGNOSTICS ===");
+        telemetry.addData("Shooter Control Mode", controlMode);
+        telemetry.addData("Shooter State", currentShooterState);
+        telemetry.addData("Shooter 1 Target RPM", "%.0f", shooter1TargetRPM);
+        telemetry.addData("Shooter 1 Actual RPM", "%.0f", flyWheel1.getCurrentRPM());
+        telemetry.addData("Shooter 2 Target RPM", "%.0f", shooter2TargetRPM);
+        telemetry.addData("Shooter 2 Actual RPM", "%.0f", flyWheel2.getCurrentRPM());
+        telemetry.addData("Target Hood Position", "%.3f", targetHoodPosition);
+        telemetry.addData("Adjusted Hood Position", "%.3f", getHoodPosition());
+    }
+
     public void setShooter1Power(double power) {
         this.shooter1Power = Range.clip(power, -1.0, 1.0);
+        if (motor1 != null) motor1.setPower(this.shooter1Power);
     }
 
     public void setShooter2Power(double power) {
         this.shooter2Power = Range.clip(power, -1.0, 1.0);
-    }
-
-    public void setPowers(double shooter1Power, double shooter2Power) {
-        setShooter1Power(shooter1Power);
-        setShooter2Power(shooter2Power);
-    }
-
-    public void setForwardPower(double power) {
-        setShooter1Power(power);
-        setShooter2Power(power);
-    }
-
-    public void incrementShooter1Power(double increment) {
-        setShooter1Power(shooter1Power + increment);
-    }
-
-    public void incrementShooter2Power(double increment) {
-        setShooter2Power(shooter2Power + increment);
-    }
-
-    public double getShooter1Power() {
-        return shooter1Power;
-    }
-
-    public double getShooter2Power() {
-        return shooter2Power;
-    }
-
-    // Motor & PID tuning getters
-    public DcMotorEx getMotor1() {
-        return motor1;
-    }
-
-    public DcMotorEx getMotor2() {
-        return motor2;
-    }
-
-    public void incrementP(double delta, int activeMotorIndex) {
-        if (activeMotorIndex == 2 || activeMotorIndex < 0) if (flyWheel1 != null) flyWheel1.incrementP(delta);
-        if (activeMotorIndex == 3 || activeMotorIndex < 0) if (flyWheel2 != null) flyWheel2.incrementP(delta);
-    }
-
-    public void incrementI(double delta, int activeMotorIndex) {
-        if (activeMotorIndex == 2 || activeMotorIndex < 0) if (flyWheel1 != null) flyWheel1.incrementI(delta);
-        if (activeMotorIndex == 3 || activeMotorIndex < 0) if (flyWheel2 != null) flyWheel2.incrementI(delta);
-    }
-
-    public void incrementD(double delta, int activeMotorIndex) {
-        if (activeMotorIndex == 2 || activeMotorIndex < 0) if (flyWheel1 != null) flyWheel1.incrementD(delta);
-        if (activeMotorIndex == 3 || activeMotorIndex < 0) if (flyWheel2 != null) flyWheel2.incrementD(delta);
-    }
-
-    public void incrementF(double delta, int activeMotorIndex) {
-        if (activeMotorIndex == 2 || activeMotorIndex < 0) if (flyWheel1 != null) flyWheel1.incrementF(delta);
-        if (activeMotorIndex == 3 || activeMotorIndex < 0) if (flyWheel2 != null) flyWheel2.incrementF(delta);
-    }
-
-    public PIDFCoefficients getShooter1PIDFCoefficients() {
-        return (flyWheel1 != null) ? new PIDFCoefficients(flyWheel1.getkP(), flyWheel1.getkI(), flyWheel1.getkD(), flyWheel1.getkF()) : new PIDFCoefficients();
-    }
-
-    public PIDFCoefficients getShooter2PIDFCoefficients() {
-        return (flyWheel2 != null) ? new PIDFCoefficients(flyWheel2.getkP(), flyWheel2.getkI(), flyWheel2.getkD(), flyWheel2.getkF()) : new PIDFCoefficients();
+        if (motor2 != null) motor2.setPower(this.shooter2Power);
     }
 
     public double getShooter1RPM() {
-        return (motor1.getVelocity() * 60.0) / TICKS_PER_REVOLUTION;
+        return flyWheel1 != null ? flyWheel1.getCurrentRPM() : 0.0;
     }
 
     public double getShooter2RPM() {
-        return (motor2.getVelocity() * 60.0) / TICKS_PER_REVOLUTION;
-    }
-
-    public double getShooter1CurrentAmps() {
-        return motor1.getCurrent(CurrentUnit.AMPS);
-    }
-
-    public double getShooter2CurrentAmps() {
-        return motor2.getCurrent(CurrentUnit.AMPS);
-    }
-
-    public double getShooter1Velocity() {
-        return motor1.getVelocity();
-    }
-
-    public double getShooter2Velocity() {
-        return motor2.getVelocity();
-    }
-
-    public int getShooter1EncoderPosition() {
-        return motor1.getCurrentPosition();
-    }
-
-    public int getShooter2EncoderPosition() {
-        return motor2.getCurrentPosition();
-    }
-
-    // Debug toggles & telemetry
-    public void setDebug(boolean enable) {
-        flyWheel1.setDebug(enable);
-        flyWheel2.setDebug(enable);
+        return flyWheel2 != null ? flyWheel2.getCurrentRPM() : 0.0;
     }
 
     public boolean isDebugEnabled() {
-        return (flyWheel1 != null && flyWheel1.isDebugEnabled()) || (flyWheel2 != null && flyWheel2.isDebugEnabled());
+        return flyWheel1 != null && flyWheel1.isDebugEnabled();
+    }
+
+    public void setShooterTargetRPM(double rpm) {
+        setTargetRPMs(rpm, rpm);
+    }
+
+    public void incrementP(double delta, int motorIndex) {
+        if (motorIndex == 2 && flyWheel1 != null) flyWheel1.incrementP(delta);
+        if (motorIndex == 3 && flyWheel2 != null) flyWheel2.incrementP(delta);
+    }
+
+    public void incrementI(double delta, int motorIndex) {
+        if (motorIndex == 2 && flyWheel1 != null) flyWheel1.incrementI(delta);
+        if (motorIndex == 3 && flyWheel2 != null) flyWheel2.incrementI(delta);
+    }
+
+    public void incrementD(double delta, int motorIndex) {
+        if (motorIndex == 2 && flyWheel1 != null) flyWheel1.incrementD(delta);
+        if (motorIndex == 3 && flyWheel2 != null) flyWheel2.incrementD(delta);
+    }
+
+    public void incrementF(double delta, int motorIndex) {
+        if (motorIndex == 2 && flyWheel1 != null) flyWheel1.incrementF(delta);
+        if (motorIndex == 3 && flyWheel2 != null) flyWheel2.incrementF(delta);
     }
 
     public void addDebugTelemetry(Telemetry telemetry) {
-        telemetry.addLine("\n=== SHOOTER SUBSYSTEM DIAGNOSTICS ===");
-        telemetry.addData("Shooter Control Mode", controlMode);
-
-        if (controlMode == ControlMode.POWER) {
-            telemetry.addData("Shooter Motor 1", motor1 != null ? "CONNECTED" : "NOT FOUND");
-            telemetry.addData("  > Power", "%.2f", shooter1Power);
-            telemetry.addData("  > RPM / Velocity", "%.0f RPM (%.1f t/s)", getShooter1RPM(), getShooter1Velocity());
-            telemetry.addData("  > Encoder Ticks", getShooter1EncoderPosition());
-            telemetry.addData("  > Current Draw", "%.2f A", getShooter1CurrentAmps());
-
-            telemetry.addData("Shooter Motor 2", motor2 != null ? "CONNECTED" : "NOT FOUND");
-            telemetry.addData("  > Power", "%.2f", shooter2Power);
-            telemetry.addData("  > RPM / Velocity", "%.0f RPM (%.1f t/s)", getShooter2RPM(), getShooter2Velocity());
-            telemetry.addData("  > Encoder Ticks", getShooter2EncoderPosition());
-            telemetry.addData("  > Current Draw", "%.2f A", getShooter2CurrentAmps());
-        } else {
-            telemetry.addLine("\n--- SHOOTER 1 PID TUNING ---");
-            telemetry.addData("Shooter 1 RPM", "Target: %.0f | Actual: %.0f (Error: %.0f)",
-                    shooter1TargetRPM, getShooter1RPM(), shooter1TargetRPM - getShooter1RPM());
-            telemetry.addData("Shooter 1 PIDF", "P: %.5f | I: %.5f | D: %.5f | F: %.5f",
-                    flyWheel1.getkP(), flyWheel1.getkI(), flyWheel1.getkD(), flyWheel1.getkF());
-            telemetry.addData("Shooter 1 Current", "%.2f A (Vel: %.1f t/s)", getShooter1CurrentAmps(), getShooter1Velocity());
-
-            telemetry.addLine("\n--- SHOOTER 2 PID TUNING ---");
-            telemetry.addData("Shooter 2 RPM", "Target: %.0f | Actual: %.0f (Error: %.0f)",
-                    shooter2TargetRPM, getShooter2RPM(), shooter2TargetRPM - getShooter2RPM());
-            telemetry.addData("Shooter 2 PIDF", "P: %.5f | I: %.5f | D: %.5f | F: %.5f",
-                    flyWheel2.getkP(), flyWheel2.getkI(), flyWheel2.getkD(), flyWheel2.getkF());
-            telemetry.addData("Shooter 2 Current", "%.2f A (Vel: %.1f t/s)", getShooter2CurrentAmps(), getShooter2Velocity());
-        }
-
-        telemetry.addLine("\n--- HOOD SERVO ---");
-        telemetry.addData("Target Hood Position", "%.3f", getTargetHoodPosition());
-        telemetry.addData("Adjusted Hood Position", "%.3f", getHoodPosition());
-        if (turret != null) {
-            double angle = turret.getTurretAngleDeg();
-            double norm = TurretDistance.normalizedDistance(angle);
-            telemetry.addData("Turret Angle Deg", "%.1f°", angle);
-            telemetry.addData("Turret Norm Distance", "%.4f", norm);
-        }
+        addTelemetry(telemetry);
     }
 }

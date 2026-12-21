@@ -156,7 +156,7 @@ public class Shooter_PID_Tuner extends OpMode {
 
         // Subsystem Heartbeats
         drivetrain.update();
-        shooter.update(intake, turret);
+        shooter.update(intake, turret, drivetrain);
 
         // Telemetry Update
         updateTelemetry();

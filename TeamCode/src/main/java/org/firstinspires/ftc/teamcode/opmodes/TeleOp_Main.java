@@ -73,6 +73,7 @@ public class TeleOp_Main extends OpMode {
 
         turret.startOdoTracking();
         turret.setAllianceToTrack(currentAlliance);
+        shooter.setShootPollen(currentAlliance);
 
         if (hasAutoData) {
             Pose2D initialPose = (Pose2D) blackboard.getOrDefault(
@@ -125,6 +126,7 @@ public class TeleOp_Main extends OpMode {
         telemetry.addLine("  D-Pad Up/Down: Adjust Hood Position (+/- 0.01)");
         telemetry.addLine("  Right Stick X: Manual Turret Override");
         telemetry.addLine("  Back: Toggle Alliance Color (BLUE <-> RED)");
+        telemetry.addLine("  A Button: Toggle Auto Ammo (AUTO_POLLEN <-> AUTO_NECTAR)");
         telemetry.addLine("  Start: Emergency Shutdown All Subsystems");
         telemetry.update();
     }
@@ -136,7 +138,7 @@ public class TeleOp_Main extends OpMode {
 
         intake.setIntakeState(Intake.IntakePosition.LOW);
         setDebugMode(DebugMode.OFF);
-        shooter.setShooterTargetRPM(3500);
+        shooter.setShootPollen(currentAlliance);
     }
 
     @Override
@@ -152,7 +154,7 @@ public class TeleOp_Main extends OpMode {
 
         drivetrain.update();
         intake.update();
-        shooter.update(intake, turret);
+        shooter.update(intake, turret, drivetrain);
         turret.update(drivetrain);
         fieldSimulator.update(drivetrain);
 
@@ -212,6 +214,19 @@ public class TeleOp_Main extends OpMode {
         if (gamepad2.backWasPressed()) {
             currentAlliance = (currentAlliance == Alliance.Color.BLUE) ? Alliance.Color.RED : Alliance.Color.BLUE;
             turret.setAllianceToTrack(currentAlliance);
+            if (shooter.getControlMode() == Shooter.ControlMode.AUTO_NECTAR) {
+                shooter.setShootNectar(currentAlliance);
+            } else {
+                shooter.setShootPollen(currentAlliance);
+            }
+        }
+
+        if (gamepad2.aWasPressed()) {
+            if (shooter.getControlMode() == Shooter.ControlMode.AUTO_NECTAR) {
+                shooter.setShootPollen(currentAlliance);
+            } else {
+                shooter.setShootNectar(currentAlliance);
+            }
         }
 
         boolean isShooting = (gamepad2.right_trigger > 0.3);
@@ -296,6 +311,7 @@ public class TeleOp_Main extends OpMode {
 
         telemetry.addData("Turret Mode", turret.getControlMode());
         telemetry.addData("Turret Pos", "%.1f deg", turret.getTurretPosition());
+        telemetry.addData("Shooter Auto Mode", shooter.getControlMode());
 
         telemetry.addData("Hood Position", "%.3f", shooter.getTargetHoodPosition());
 

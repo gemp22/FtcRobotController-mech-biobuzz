@@ -138,7 +138,7 @@ public class Intake_PID_Tuner extends OpMode {
         // Subsystem Heartbeats
         drivetrain.update();
         intake.update();
-        if (shooter != null) shooter.update(intake, turret);
+        if (shooter != null) shooter.update(intake, turret, drivetrain);
 
         // Telemetry Update
         updateTelemetry();
