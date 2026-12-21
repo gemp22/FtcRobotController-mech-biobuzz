@@ -50,8 +50,6 @@ public class FlyWheel {
     // --- Control State ---
     private ControlMode controlMode = ControlMode.PID;
     private double targetRPM = 0.0;
-    private double targetTicksPerSecond = 0.0;
-    private final ElapsedTime pidTimer = new ElapsedTime();
     private FlyWheelNum flyWheelNumber;
 
     /**
@@ -68,14 +66,10 @@ public class FlyWheel {
         this.motor = motor;
         this.flyWheelNumber = number;
 
-        if (this.motor != null) {
-            this.motor.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
-            this.motor.setDirection((number == FlyWheelNum.ONE) ? DcMotorSimple.Direction.FORWARD : DcMotorSimple.Direction.REVERSE);
-            this.motor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
-            setPIDFCoefficients(kP, kI, kD, kF);
-        }
-
-        pidTimer.reset();
+        this.motor.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
+        this.motor.setDirection((number == FlyWheelNum.ONE) ? DcMotorSimple.Direction.FORWARD : DcMotorSimple.Direction.REVERSE);
+        this.motor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
+        setPIDFCoefficients(kP, kI, kD, kF);
     }
 
     // --- CONTROL MODE CONTROL ---
@@ -83,13 +77,12 @@ public class FlyWheel {
     public void setControlMode(ControlMode mode) {
         if (this.controlMode != mode) {
             this.controlMode = mode;
-            if (motor != null) {
-                if (mode == ControlMode.PID) {
-                    motor.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
-                } else {
-                    motor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
-                    motor.setPower(0);
-                }
+            if (mode == ControlMode.PID) {
+                motor.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
+                setRPM(targetRPM);
+            } else {
+                motor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
+                motor.setPower(0);
             }
         }
     }
@@ -192,25 +185,16 @@ public class FlyWheel {
         return kF;
     }
 
-    public void reset() {
-        pidTimer.reset();
-    }
-
     public void setRPM(double rpm) {
         this.targetRPM = rpm;
-        this.targetTicksPerSecond = (targetRPM * TICKS_PER_REVOLUTION) / 60.0;
-        if (rpm == 0) {
-            if (motor != null) motor.setPower(0);
-        } else {
-            setControlMode(ControlMode.PID);
-        }
+        double targetTicksPerSecond = (targetRPM * TICKS_PER_REVOLUTION) / 60.0;
+        motor.setVelocity(targetTicksPerSecond);
+        setControlMode(ControlMode.PID);
     }
 
     public void setPower(double power) {
         setControlMode(ControlMode.MANUAL);
-        if (motor != null) {
-            motor.setPower(power);
-        }
+        motor.setPower(power);
     }
 
     public double getTargetRPM() {
@@ -218,7 +202,6 @@ public class FlyWheel {
     }
 
     public double getCurrentRPM() {
-        if (motor == null) return 0.0;
         double currentTicksPerSecond = motor.getVelocity();
         return (currentTicksPerSecond * 60.0) / TICKS_PER_REVOLUTION;
     }
@@ -227,19 +210,6 @@ public class FlyWheel {
      * Updates the flywheel motor using internal hardware PIDF velocity control when in PID mode.
      */
     public void update() {
-        if (motor == null) return;
-
-        if (controlMode == ControlMode.PID) {
-            if (targetRPM == 0) {
-                if (motor.getPower() != 0) {
-                    motor.setPower(0);
-                }
-            } else {
-                targetTicksPerSecond = (targetRPM * TICKS_PER_REVOLUTION) / 60.0;
-                motor.setVelocity(targetTicksPerSecond);
-            }
-        }
-
         if (isDebugEnabled && plotClient != null) {
             long time = System.currentTimeMillis();
             if (flyWheelNumber == FlyWheelNum.ONE) {
@@ -261,7 +231,7 @@ public class FlyWheel {
      */
     public void stop() {
         setRPM(0);
-        if (motor != null) motor.setPower(0);
+        motor.setPower(0);
 
         if (isDebugEnabled && plotClient != null) {
             long time = System.currentTimeMillis();
