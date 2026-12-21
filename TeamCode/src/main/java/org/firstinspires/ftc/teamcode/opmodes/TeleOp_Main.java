@@ -136,6 +136,7 @@ public class TeleOp_Main extends OpMode {
 
         intake.setIntakeState(Intake.IntakePosition.LOW);
         setDebugMode(DebugMode.OFF);
+        shooter.setShooterTargetRPM(3500);
     }
 
     @Override
