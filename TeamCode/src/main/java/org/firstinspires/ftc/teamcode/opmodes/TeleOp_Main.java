@@ -138,6 +138,7 @@ public class TeleOp_Main extends OpMode {
 
         intake.setIntakeState(Intake.IntakePosition.LOW);
         setDebugMode(DebugMode.OFF);
+        shooter.update(intake, turret, drivetrain);
         shooter.setShootPollen(currentAlliance);
     }
 
