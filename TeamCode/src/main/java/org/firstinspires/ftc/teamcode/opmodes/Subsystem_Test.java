@@ -222,6 +222,7 @@ public class Subsystem_Test extends OpMode {
         }
 
         intake.setIntakePosition(Intake.IntakePosition.LOW);
+        shooter.update(intake, turret, drivetrain);
 
         telemetry.clearAll();
     }

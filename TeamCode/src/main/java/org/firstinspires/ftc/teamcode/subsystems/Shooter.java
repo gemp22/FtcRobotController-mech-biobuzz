@@ -51,9 +51,9 @@ public class Shooter {
     public static final double HOOD_NEAR_REF_POS = 0.511;
 
     // --- Reference Distance & Calibration Constants (Tunable) ---
-    private static final double DIST_NEAR = 30.0;
-    private static final double DIST_MID = 60.0;
-    private static final double DIST_FAR = 90.0;
+    private static final double DIST_NEAR = 15.0;
+    private static final double DIST_MID = 37.5;
+    private static final double DIST_FAR = 60.0;
 
     // Pollen (Small balls) reference points
     private static final double POLLEN_NEAR_RPM = 2200.0;

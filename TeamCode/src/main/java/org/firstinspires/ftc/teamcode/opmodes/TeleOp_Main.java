@@ -103,6 +103,8 @@ public class TeleOp_Main extends OpMode {
                     currentAlliance.toString());
         }
 
+        intake.setIntakeState(Intake.IntakePosition.UP);
+
         telemetry.addData("Status", "Initialization Complete");
         telemetry.addData("Alliance", currentAlliance.toString());
         telemetry.update();
@@ -156,7 +158,7 @@ public class TeleOp_Main extends OpMode {
         drivetrain.update();
         intake.update();
         shooter.update(intake, turret, drivetrain);
-        turret.update(drivetrain);
+//        turret.update(drivetrain);
         fieldSimulator.update(drivetrain);
 
         updateTelemetryReport();
@@ -309,6 +311,7 @@ public class TeleOp_Main extends OpMode {
 
         telemetry.addData("Intake Preset", intake.getIntakePosition());
         telemetry.addData("Lift State", intake.getLiftState());
+        telemetry.addData("Lift Position", "%d", intake.getWedgeController().getLiftPosition());
 
         telemetry.addData("Turret Mode", turret.getControlMode());
         telemetry.addData("Turret Pos", "%.1f deg", turret.getTurretPosition());
