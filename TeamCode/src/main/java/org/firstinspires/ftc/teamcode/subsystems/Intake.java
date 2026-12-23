@@ -66,7 +66,7 @@ public class Intake {
     // Height presets (encoder ticks)
     public static final int POSITION_BOTTOM = 0;
     public static final int POSITION_MIDDLE = 1350;
-    public static final int POSITION_TOP = 2690;
+    public static final int POSITION_TOP = 16500;
     public static final int POSITION_TOLERANCE = 25;
 
     // Mechanical & servo constants
@@ -74,7 +74,7 @@ public class Intake {
     private static final double MAX_TARGET_RPM = 6000.0;
 
     // Intake deployment servo position constants
-    private static final double INTAKE_SERVO_UP_POS = 0.1;
+    private static final double INTAKE_SERVO_UP_POS = 0.0;
     private static final double INTAKE_SERVO_MID_POS = 0.25;
     private static final double INTAKE_SERVO_LOW_POS = 0.40;
 
