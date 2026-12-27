@@ -38,7 +38,8 @@ public class AutoSequenceFactory {
 
     /**
      * Helper to mirror X coordinates based on alliance.
-     * Blue is positive X, Red is negative X.
+     * Write routes with blue's real field coordinates; red is the same route rotated 180 degrees.
+     * +X is up in the simulator's field view (toward the blue garden).
      */
     private double x(double val) {
         return isRed ? -val : val;
@@ -46,38 +47,32 @@ public class AutoSequenceFactory {
 
     /**
      * Helper to mirror Y coordinates based on alliance.
-     * Blue is positive Y, Red is negative Y.
+     * Write routes with blue's real field coordinates; red is the same route rotated 180 degrees.
+     * +Y is left in the simulator's field view, so blue's hive, garden and loading zone are at negative Y.
      */
     private double y(double val) {
         return isRed ? -val : val;
     }
 
     /**
-     * Standard heading mirror for RED alliance.
-     * Formula: (360 - blueHeading) % 360
-     * Use for: SetInitialPoseCommand heading.
+     * Field heading for the RED alliance.
+     * The BIOBUZZ field is rotated 180 degrees between alliances (both X and Y are negated),
+     * so an absolute field heading turns by 180 degrees.
+     * Use for: absolute field headings (SetInitialPoseCommand, AutoIntakeCommand).
      */
     private double h(double blueHeading) {
         if (!isRed) return blueHeading;
-        return (360.0 - blueHeading) % 360.0;
+        return AngleUnit.normalizeDegrees(blueHeading + 180.0);
     }
 
     /**
-     * Standard follow angle mirror. Reflects across the 90° (Forward) axis for the RED alliance.
-     * This keeps "Forward" as 90° and "Backward" as -90° for both alliances.
+     * Follow angle in radians, identical for both alliances.
+     * Follow angles are relative to the direction of travel (90 = front faces along the path),
+     * not to the field. Rotating the path already rotates the robot, and left/right don't swap.
      * Use for: All FollowPathCommand follow angles.
      */
-    private double fa(double blueDegrees) {
-        if (!isRed) return Math.toRadians(blueDegrees);
-
-        // Reflection across 90° axis: 180 - degrees
-        double redDegrees = 180.0 - blueDegrees;
-
-        // Normalize to (-180, 180] range
-        while (redDegrees > 180)  redDegrees -= 360;
-        while (redDegrees <= -180) redDegrees += 360;
-
-        return Math.toRadians(redDegrees);
+    private double fa(double degrees) {
+        return Math.toRadians(degrees);
     }
 
     /**
@@ -220,14 +215,14 @@ public class AutoSequenceFactory {
 
     public void bioBuzzPracticeAuto() {
         boolean debug = true;
-        scheduler.add(new SetInitialPoseCommand(x(14.00), y(61.00), h(270.00)));
+        scheduler.add(new SetInitialPoseCommand(x(-14.00), y(-61.00), h(90.00)));
 
         scheduler.add(new IntakeCommand(1.0));
         // 2. Drive to Shooting Spot
         ArrayList<CurvePoint> pathToShoot = new ArrayList<>();
-        pathToShoot.add(new CurvePoint(x(14.00), y(61.00), 1.00, 1.00, 10, Math.toRadians(60.0), 1.00));
-        pathToShoot.add(new CurvePoint(x(12.00), y(56.00), 1.00, 1.00, 10, Math.toRadians(60.0), 1.00));
-        pathToShoot.add(new CurvePoint(x(-58.00), y(55.00), 0.60, 1.00, 10, Math.toRadians(60.0), 1.00));
+        pathToShoot.add(new CurvePoint(x(-14.00), y(-61.00), 1.00, 1.00, 10, Math.toRadians(60.0), 1.00));
+        pathToShoot.add(new CurvePoint(x(-12.00), y(-56.00), 1.00, 1.00, 10, Math.toRadians(60.0), 1.00));
+        pathToShoot.add(new CurvePoint(x(58.00), y(-55.00), 0.60, 1.00, 10, Math.toRadians(60.0), 1.00));
         scheduler.add(new FollowPathCommand(pathToShoot, fa(90), debug)
                 .withName("Drive to Shooting Spot"));
 
@@ -236,9 +231,9 @@ public class AutoSequenceFactory {
         scheduler.add(new IntakeCommand(0.0));
         // 2. Drive to Shooting Spot
         ArrayList<CurvePoint> pathToHuman = new ArrayList<>();
-        pathToHuman.add(new CurvePoint(x(-58.00), y(55.00), 0.60, 1.00, 10, Math.toRadians(60.0), 1.00));
-        pathToHuman.add(new CurvePoint(x(12.00), y(56.00), 1.00, 1.00, 10, Math.toRadians(60.0), 1.00));
-        pathToHuman.add(new CurvePoint(x(14.00), y(61.00), 1.00, 1.00, 10, Math.toRadians(60.0), 1.00));
+        pathToHuman.add(new CurvePoint(x(58.00), y(-55.00), 0.60, 1.00, 10, Math.toRadians(60.0), 1.00));
+        pathToHuman.add(new CurvePoint(x(-12.00), y(-56.00), 1.00, 1.00, 10, Math.toRadians(60.0), 1.00));
+        pathToHuman.add(new CurvePoint(x(-14.00), y(-61.00), 1.00, 1.00, 10, Math.toRadians(60.0), 1.00));
 
         scheduler.add(new FollowPathCommand(pathToHuman, fa(-90), debug)
                 .withName("Drive to Human Player"));
@@ -246,11 +241,11 @@ public class AutoSequenceFactory {
         scheduler.add(new WaitCommand(5));
 
         ArrayList<CurvePoint> driveToShoot = new ArrayList<>();
-        driveToShoot.add(new CurvePoint(x(14.00), y(60.00), 0.60, 0.40, 10.00, Math.toRadians(60.0), 0.60));
-        driveToShoot.add(new CurvePoint(x(4.14), y(59.58), 0.60, 0.40, 10.00, Math.toRadians(60.0), 0.60));
-        driveToShoot.add(new CurvePoint(x(-1.80), y(56.88), 0.60, 0.40, 10.00, Math.toRadians(60.0), 0.60));
-        driveToShoot.add(new CurvePoint(x(-4.86), y(50.04), 0.70, 0.40, 10.00, Math.toRadians(60.0), 0.60));
-        driveToShoot.add(new CurvePoint(x(-4.50), y(15.18), 0.60, 0.40, 10.00, Math.toRadians(60.0), 0.60));
+        driveToShoot.add(new CurvePoint(x(-14.00), y(-60.00), 0.60, 0.40, 10.00, Math.toRadians(60.0), 0.60));
+        driveToShoot.add(new CurvePoint(x(-4.14), y(-59.58), 0.60, 0.40, 10.00, Math.toRadians(60.0), 0.60));
+        driveToShoot.add(new CurvePoint(x(1.80), y(-56.88), 0.60, 0.40, 10.00, Math.toRadians(60.0), 0.60));
+        driveToShoot.add(new CurvePoint(x(4.86), y(-50.04), 0.70, 0.40, 10.00, Math.toRadians(60.0), 0.60));
+        driveToShoot.add(new CurvePoint(x(4.50), y(-15.18), 0.60, 0.40, 10.00, Math.toRadians(60.0), 0.60));
 
         scheduler.add(new FollowPathCommand(driveToShoot, Math.toRadians(90.0), true));
 
@@ -262,44 +257,44 @@ public class AutoSequenceFactory {
     public void buildBioTestTwo() {
         boolean debug = true;
 
-        scheduler.add(new SetInitialPoseCommand(x(14.00), y(61.00), h(-90.00)).withName("Start Pose"));
+        scheduler.add(new SetInitialPoseCommand(x(-14.00), y(-61.00), h(90.00)).withName("Start Pose"));
         scheduler.add(new IntakeCommand(1.0));
         ArrayList<CurvePoint> path1 = new ArrayList<>();
-        path1.add(new CurvePoint(x(14.00), y(61.00), 1.00, 1.00, 10.00, Math.toRadians(60.0), 1.00));
-        path1.add(new CurvePoint(x(12.00), y(56.00), 1.00, 1.00, 10.00, Math.toRadians(60.0), 1.00));
-        path1.add(new CurvePoint(x(4.32), y(25.92), 0.95, 1.00, 10.00, Math.toRadians(60.0), 1.00));
-        path1.add(new CurvePoint(x(-24.48), y(18.72), 0.80, 1.00, 10.00, Math.toRadians(60.0), 1.00));
-        path1.add(new CurvePoint(x(-58.00), y(55.00), 0.60, 1.00, 10.00, Math.toRadians(60.0), 1.00));
+        path1.add(new CurvePoint(x(-14.00), y(-61.00), 1.00, 1.00, 10.00, Math.toRadians(60.0), 1.00));
+        path1.add(new CurvePoint(x(-12.00), y(-56.00), 1.00, 1.00, 10.00, Math.toRadians(60.0), 1.00));
+        path1.add(new CurvePoint(x(-4.32), y(-25.92), 0.95, 1.00, 10.00, Math.toRadians(60.0), 1.00));
+        path1.add(new CurvePoint(x(24.48), y(-18.72), 0.80, 1.00, 10.00, Math.toRadians(60.0), 1.00));
+        path1.add(new CurvePoint(x(58.00), y(-55.00), 0.60, 1.00, 10.00, Math.toRadians(60.0), 1.00));
         scheduler.add(new FollowPathCommand(path1, fa(90.00), debug)
                 .withName("Drive to Shooting Spot"));
 
         scheduler.add(new WaitCommand(1.5));
         scheduler.add(new IntakeCommand(0.0));
         ArrayList<CurvePoint> path2 = new ArrayList<>();
-        path2.add(new CurvePoint(x(-58.00), y(55.00), 0.60, 1.00, 10.00, Math.toRadians(60.0), 1.00));
-        path2.add(new CurvePoint(x(12.00), y(56.00), 1.00, 1.00, 10.00, Math.toRadians(60.0), 1.00));
-        path2.add(new CurvePoint(x(14.00), y(61.00), 1.00, 1.00, 10.00, Math.toRadians(60.0), 1.00));
+        path2.add(new CurvePoint(x(58.00), y(-55.00), 0.60, 1.00, 10.00, Math.toRadians(60.0), 1.00));
+        path2.add(new CurvePoint(x(-12.00), y(-56.00), 1.00, 1.00, 10.00, Math.toRadians(60.0), 1.00));
+        path2.add(new CurvePoint(x(-14.00), y(-61.00), 1.00, 1.00, 10.00, Math.toRadians(60.0), 1.00));
         scheduler.add(new FollowPathCommand(path2, fa(-90.00), debug)
                 .withName("Drive to Human Player"));
 
         scheduler.add(new WaitCommand(5.0));
         ArrayList<CurvePoint> path3 = new ArrayList<>();
-        path3.add(new CurvePoint(x(14.00), y(60.00), 0.60, 0.40, 10.00, Math.toRadians(60.0), 0.60));
-        path3.add(new CurvePoint(x(4.14), y(59.58), 0.60, 0.40, 10.00, Math.toRadians(60.0), 0.60));
-        path3.add(new CurvePoint(x(-1.80), y(56.88), 0.60, 0.40, 10.00, Math.toRadians(60.0), 0.60));
-        path3.add(new CurvePoint(x(-4.86), y(50.04), 0.70, 0.40, 10.00, Math.toRadians(60.0), 0.60));
-        path3.add(new CurvePoint(x(-4.50), y(15.18), 0.60, 0.40, 10.00, Math.toRadians(60.0), 0.60));
+        path3.add(new CurvePoint(x(-14.00), y(-60.00), 0.60, 0.40, 10.00, Math.toRadians(60.0), 0.60));
+        path3.add(new CurvePoint(x(-4.14), y(-59.58), 0.60, 0.40, 10.00, Math.toRadians(60.0), 0.60));
+        path3.add(new CurvePoint(x(1.80), y(-56.88), 0.60, 0.40, 10.00, Math.toRadians(60.0), 0.60));
+        path3.add(new CurvePoint(x(4.86), y(-50.04), 0.70, 0.40, 10.00, Math.toRadians(60.0), 0.60));
+        path3.add(new CurvePoint(x(4.50), y(-15.18), 0.60, 0.40, 10.00, Math.toRadians(60.0), 0.60));
         scheduler.add(new FollowPathCommand(path3, fa(90.00), debug)
                 .withName("Drive"));
 
         scheduler.add(new IntakeCommand(-1.0));
         scheduler.add(new WaitCommand(2.5));
         ArrayList<CurvePoint> path4 = new ArrayList<>();
-        path4.add(new CurvePoint(x(-4.50), y(15.18), 0.60, 0.40, 10.00, Math.toRadians(60.0), 0.60));
-        path4.add(new CurvePoint(x(-4.86), y(50.04), 0.70, 0.40, 10.00, Math.toRadians(60.0), 0.60));
-        path4.add(new CurvePoint(x(-1.80), y(56.88), 0.60, 0.40, 10.00, Math.toRadians(60.0), 0.60));
-        path4.add(new CurvePoint(x(4.14), y(59.58), 0.60, 0.40, 10.00, Math.toRadians(60.0), 0.60));
-        path4.add(new CurvePoint(x(14.00), y(60.00), 0.60, 0.40, 10.00, Math.toRadians(60.0), 0.60));
+        path4.add(new CurvePoint(x(4.50), y(-15.18), 0.60, 0.40, 10.00, Math.toRadians(60.0), 0.60));
+        path4.add(new CurvePoint(x(4.86), y(-50.04), 0.70, 0.40, 10.00, Math.toRadians(60.0), 0.60));
+        path4.add(new CurvePoint(x(1.80), y(-56.88), 0.60, 0.40, 10.00, Math.toRadians(60.0), 0.60));
+        path4.add(new CurvePoint(x(-4.14), y(-59.58), 0.60, 0.40, 10.00, Math.toRadians(60.0), 0.60));
+        path4.add(new CurvePoint(x(-14.00), y(-60.00), 0.60, 0.40, 10.00, Math.toRadians(60.0), 0.60));
         scheduler.add(new FollowPathCommand(path4, fa(-90.00), debug)
                 .withName("DriveBack"));
 
@@ -310,7 +305,7 @@ public class AutoSequenceFactory {
         boolean debug = true;
         scheduler.add(new SetInitialPoseCommand(x(-56), y(14.00), h(0.00)).withName("Start Pose"));
         intake.setPowers(1.0, 1.0);
-        scheduler.add(new AutoIntakeCommand(-90.00, true, 5.0, 0, 60)
+        scheduler.add(new AutoIntakeCommand(h(-90.00), true, 5.0, 0, 60)
                 .withName("Husky Drive"));
     }
 
