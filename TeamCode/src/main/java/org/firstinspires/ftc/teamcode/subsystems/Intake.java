@@ -72,6 +72,7 @@ public class Intake {
     // Mechanical & servo constants
     private static final double TICKS_PER_REVOLUTION = 28.0; // Intake and feeder motors
     private static final double MAX_TARGET_RPM = 6000.0;
+    private static final double HOLD_RPM = -50.0;
 
     // Intake deployment servo position constants
     private static final double INTAKE_SERVO_UP_POS = 0.0;
@@ -228,8 +229,8 @@ public class Intake {
                     double targetShootingVelocity = (shootingTargetRPM * TICKS_PER_REVOLUTION) / 60.0;
                     feederMotor.setVelocity(targetShootingVelocity);
                 } else if (topBeamBroken()) {
-                    feederMotor.setVelocity(0);
-                    feederMotor.setPower(0);
+                    double targetHoldVelocity = (HOLD_RPM * TICKS_PER_REVOLUTION) / 60.0;
+                    feederMotor.setVelocity(targetHoldVelocity);
                 } else if (bottomBeamBroken()) {
                     double targetSlowFeedingVelocity = (stagingTargetRPM * TICKS_PER_REVOLUTION) / 60.0;
                     feederMotor.setVelocity(targetSlowFeedingVelocity);

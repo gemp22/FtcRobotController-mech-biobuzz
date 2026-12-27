@@ -75,6 +75,7 @@ public class TeleOp_Main extends OpMode {
         turret.setAllianceToTrack(currentAlliance);
         shooter.setShootPollen(currentAlliance);
 
+
         if (hasAutoData) {
             Pose2D initialPose = (Pose2D) blackboard.getOrDefault(
                     Blackboard.ROBOT_POSE_KEY,
@@ -96,11 +97,20 @@ public class TeleOp_Main extends OpMode {
                     initialTurretAngle,
                     currentAlliance.toString());
         } else {
-            drivetrain.resetOdometry();
+            // TODO: Temporarily set a custom starting position instead of default reset
+            Pose2D customPose = new Pose2D(DistanceUnit.INCH, -34.0, -12.0, AngleUnit.DEGREES, 0.0);
+            drivetrain.setPosition(customPose);
+            // drivetrain.resetOdometry();
+
             gamepad1.rumble(500);
 
-            System.out.printf(Locale.US, "TELEOP INIT: No Auto-Saved Data Found (or already consumed). Using Defaults. Pose: (0.0, 0.0, 0.0), Turret Angle: 0.0°, Alliance: %s%n",
+            System.out.printf(Locale.US, "TELEOP INIT: Custom Start Position. Pose: (%.1f, %.1f, %.1f), Alliance: %s%n",
+                    customPose.getX(DistanceUnit.INCH),
+                    customPose.getY(DistanceUnit.INCH),
+                    customPose.getHeading(AngleUnit.DEGREES),
                     currentAlliance.toString());
+            // System.out.printf(Locale.US, "TELEOP INIT: No Auto-Saved Data Found (or already consumed). Using Defaults. Pose: (0.0, 0.0, 0.0), Turret Angle: 0.0°, Alliance: %s%n",
+            //         currentAlliance.toString());
         }
 
         intake.setIntakeState(Intake.IntakePosition.UP);
@@ -158,7 +168,7 @@ public class TeleOp_Main extends OpMode {
         drivetrain.update();
         intake.update();
         shooter.update(intake, turret, drivetrain);
-//        turret.update(drivetrain);
+        turret.update(drivetrain);
         fieldSimulator.update(drivetrain);
 
         updateTelemetryReport();
@@ -316,6 +326,7 @@ public class TeleOp_Main extends OpMode {
         telemetry.addData("Turret Mode", turret.getControlMode());
         telemetry.addData("Turret Pos", "%.1f deg", turret.getTurretPosition());
         telemetry.addData("Shooter Auto Mode", shooter.getControlMode());
+        telemetry.addData("Shooter RPM", "%.0f", shooter.getShooter1TargetRPM());
 
         telemetry.addData("Hood Position", "%.3f", shooter.getTargetHoodPosition());
 

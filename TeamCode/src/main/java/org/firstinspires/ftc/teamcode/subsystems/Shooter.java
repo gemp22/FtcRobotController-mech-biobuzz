@@ -48,7 +48,7 @@ public class Shooter {
 
     // Hood position calibration constants for non-concentric turret distance correction
     public static final double HOOD_FAR_REF_POS = 0.493;
-    public static final double HOOD_NEAR_REF_POS = 0.511;
+    public static final double HOOD_NEAR_REF_POS = 0.451;
 
     // --- Reference Distance & Calibration Constants (Tunable) ---
     private static final double DIST_NEAR = 15.0;
@@ -56,12 +56,12 @@ public class Shooter {
     private static final double DIST_FAR = 60.0;
 
     // Pollen (Small balls) reference points
-    private static final double POLLEN_NEAR_RPM = 2200.0;
-    private static final double POLLEN_NEAR_HOOD = 0.40;
-    private static final double POLLEN_MID_RPM = 2800.0;
-    private static final double POLLEN_MID_HOOD = 0.44;
-    private static final double POLLEN_FAR_RPM = 3500.0;
-    private static final double POLLEN_FAR_HOOD = 0.493;
+    private static final double POLLEN_NEAR_RPM = 2800.0;
+    private static final double POLLEN_NEAR_HOOD = 0.451;
+    private static final double POLLEN_MID_RPM = 3300.0;
+    private static final double POLLEN_MID_HOOD = 0.436;
+    private static final double POLLEN_FAR_RPM = 3800.0;
+    private static final double POLLEN_FAR_HOOD = 0.436;
 
     // Nectar (Bigger balls) reference points
     private static final double NECTAR_NEAR_RPM = 2800.0;
