@@ -85,7 +85,8 @@ public class TeleOp_Main extends OpMode {
             double initialTurretAngle = (turretAngleObj instanceof Number) ? ((Number) turretAngleObj).doubleValue() : 0.0;
 
             drivetrain.setPosition(initialPose);
-            turret.setTargetPosition(initialTurretAngle);
+            // The new Turret reads 0 wherever it is, so tell it the real angle. It keeps tracking the hive.
+            turret.setInitialPosition(initialTurretAngle);
 
             // Mark auto data as consumed so subsequent TeleOp runs don't reuse stale values
             blackboard.put(Blackboard.AUTO_DATA_CONSUMED_KEY, true);

@@ -511,6 +511,25 @@ public class Turret {
         velocityTimer.reset();
     }
 
+    /**
+     * Tells the turret which angle it is physically at right now, without moving it.
+     * Use when the turret starts a match aimed somewhere other than straight ahead.
+     * The control mode is unchanged, and the zero switch still re-zeroes the turret when it passes center.
+     * @param angleDeg Angle relative to the robot's front: 0 = front, positive = right, negative = left.
+     */
+    public void setInitialPosition(double angleDeg) {
+        double angle = clampPositionDeg(angleDeg);
+        if (turretEncoder != null) {
+            double encoderDeg = isEncoderInverted ? -angle : angle;
+            encoderOffset = turretEncoder.getCurrentPosition() - (int) Math.round(encoderDeg * TICKS_PER_DEGREE);
+        }
+        targetPosition = angle;
+        lastTargetPosition = angle;
+        pidController.setSetPointPID(angle);
+        pidController.reset();
+        velocityTimer.reset();
+    }
+
     public void setServoInverted(boolean inverted) {
         // servo inversion handled via encoder inversion or servo direction
         holdPosition();
