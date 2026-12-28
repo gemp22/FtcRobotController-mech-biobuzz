@@ -41,7 +41,7 @@ public class Master_Auto_Main extends OpMode {
 
     private static final String[] GARDEN_TITLES = {
             "Sample: shoot 4, collect 4 from garden, shoot at front hive, park",
-            "Shoot first 4 pollen, load from garden, shoot to opposite hive, then park",
+            "Sample: same as A, but collects from garden with the camera (AutoIntake)",
             "Garden Variant C",
             "Garden Variant D",
             "Garden Variant E"
@@ -282,7 +282,7 @@ public class Master_Auto_Main extends OpMode {
                     factory.buildGardenSample();
                     break;
                 case 1:
-                    factory.buildFarCornerV2();
+                    factory.buildGardenAutoIntakeSample();
                     break;
                 case 2:
                     factory.bioBuzzPracticeAuto();

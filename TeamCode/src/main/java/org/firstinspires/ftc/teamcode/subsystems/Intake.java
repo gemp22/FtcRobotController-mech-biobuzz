@@ -679,6 +679,13 @@ public void toggleIntakeControlMode() {
         return (intakeCamera.getBestBall() != null) ? intakeCamera.getBestBall().x : -1;
     }
 
+    /**
+     * Width in camera pixels of the best single ball, or 0 if none is visible. Bigger means closer.
+     */
+    public int getFrontBallWidth() {
+        return (intakeCamera.getBestBall() != null) ? intakeCamera.getBestBall().width : 0;
+    }
+
     public double lastBallTime() {
         return intakeCamera.getLastBallDetected();
     }

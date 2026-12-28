@@ -10,6 +10,13 @@ import java.util.regex.Pattern;
 /**
  * Interpreter for the Mission Script.
  * Parses text scripts and populates the CommandScheduler.
+ * Scripts always use BLUE field coordinates and are converted here when the alliance is RED.
+ *
+ * Line formats (name is optional):
+ *   PATH: name="Drive" | heading=90 | transition=END, IMMEDIATE or DIST(inches) | timeout=seconds
+ *   P: x, y, moveSpeed, turnSpeed, followDistance, slowDownTurnDegrees, slowDownTurnAmount
+ *   WAIT: seconds | name="Pause"
+ *   CMD: CommandName | args=[...] | name="Name"      (see CommandFactory for the commands)
  */
 public class MissionExecutor {
 
@@ -33,10 +40,6 @@ public class MissionExecutor {
     public void execute(String script) throws MissionParseException {
         scheduler.clearAll();
 
-        // 1. Automatic commonInit (mimicking AutoSequenceFactory behavior)
-        // Note: Actual commonNearInit implementation details might vary,
-        // here we rely on the specific commands to handle their start logic.
-        
         String[] lines = script.split("\\r?\\n");
         ArrayList<CurvePoint> currentPathPoints = new ArrayList<>();
         String currentPathMetadata = null;
@@ -66,7 +69,7 @@ public class MissionExecutor {
                     flushPath(currentPathPoints, currentPathHeading, currentPathMetadata);
                     currentPathPoints = new ArrayList<>();
                     
-                    double time = Double.parseDouble(line.substring(5).trim());
+                    double time = Double.parseDouble(line.substring(5).split("\\|")[0].trim());
                     WaitCommand waitCmd = new WaitCommand(time);
                     applyMetadata(waitCmd, line);
                     scheduler.add(waitCmd);
@@ -91,14 +94,18 @@ public class MissionExecutor {
         // Final flush
         flushPath(currentPathPoints, currentPathHeading, currentPathMetadata);
         
-        // 2. Automatic commonTeardown (mimicking AutoSequenceFactory behavior)
-        // In a real implementation, we might add specific teardown commands here.
+        // Stop everything at the end, so the flywheels don't keep spinning and the turret can be
+        // placed by hand for the next run.
+        scheduler.add(new EndCommand());
     }
 
     private void flushPath(ArrayList<CurvePoint> points, double headingDegrees, String metadata) {
         if (points == null || points.isEmpty()) return;
 
-        FollowPathCommand pathCmd = new FollowPathCommand(points, Math.toRadians(headingDegrees), debug);
+        double timeout = (metadata != null) ? extractDouble(metadata, "timeout", -1.0) : -1.0;
+        FollowPathCommand pathCmd = (timeout > 0)
+                ? new FollowPathCommand(points, Math.toRadians(headingDegrees), debug, timeout)
+                : new FollowPathCommand(points, Math.toRadians(headingDegrees), debug);
         if (metadata != null) {
             applyMetadata(pathCmd, metadata);
         }
@@ -155,7 +162,7 @@ public class MissionExecutor {
             if (scriptLine.contains("transition=IMMEDIATE")) {
                 pathCmd.transitionImmediately();
             } else if (scriptLine.contains("transition=DIST")) {
-                double dist = extractDouble(scriptLine, "transition", -1.0);
+                double dist = extractDouble(scriptLine, "transition=DIST", -1.0);
                 if (dist > 0) {
                     pathCmd.transitionWhenDistancetoEndIsLessThan(dist);
                 }

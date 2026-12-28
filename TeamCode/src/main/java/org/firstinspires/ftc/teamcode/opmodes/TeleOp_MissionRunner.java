@@ -99,6 +99,10 @@ public class TeleOp_MissionRunner extends OpMode {
 
     @Override
     public void start() {
+        // Same setup as Master_Auto_Main, so a script behaves like the auto route
+        intake.stop();
+        turret.setAllianceToTrack(selectedAlliance);
+        shooter.setAlliance(selectedAlliance);
         executor = new MissionExecutor(scheduler, selectedAlliance, debugMode);
     }
 
@@ -127,6 +131,8 @@ public class TeleOp_MissionRunner extends OpMode {
         
         drivetrain.update();
         intake.update();
+        shooter.update(intake, turret, drivetrain);
+        turret.update(drivetrain);
         scheduler.update();
 
         updateTelemetry();
