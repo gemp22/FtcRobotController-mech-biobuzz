@@ -74,6 +74,71 @@ public class AutoSequenceFactory {
     }
 
     /**
+     * GARDEN A (sample route, copy it to build your own).
+     * Shoots the 4 preloaded pollen at the back hive, collects 4 from the garden,
+     * shoots them at the front hive, then parks.
+     * All values are BLUE field coordinates; x(), y() and h() convert them for red.
+     * Setup: robot front facing the garden, turret 90 degrees to the robot's right, facing the hive.
+     */
+    public void buildGardenSample() {
+        boolean debug = true;
+
+        // 1. Tell the robot where it was placed
+        scheduler.add(new SetInitialPoseCommand(x(61.50), y(-13.50), h(270.00)).withName("Start Pose"));
+        scheduler.add(new SetInitialTurretAngleCommand(90.00));
+
+        // 2. Lower the intake and run it like TeleOp does (feeder: 0.33 = about 2000 RPM)
+        scheduler.add(new SetIntakePositionCommand(Intake.IntakePosition.LOW));
+        scheduler.add(new IntakeCommand(1.0, 0.33));
+
+        // 3. Shoot the preload at the back hive. The turret and RPM keep following the hive from here on.
+        scheduler.add(new PrepareShotCommand(PrepareShotCommand.Ammo.POLLEN));
+        scheduler.add(new WaitForShotReadyCommand(3.0));
+        scheduler.add(new ShootCommand().withName("Shoot Preload"));
+
+        // 4. Drive forward into the garden, slowing down to collect.
+        // The 4s timeout lets the route continue if the robot is stopped by the wall.
+        ArrayList<CurvePoint> toGarden = new ArrayList<>();
+        toGarden.add(new CurvePoint(x(61.50), y(-13.50), 1.00, 1.00, 10.00, Math.toRadians(60.0), 0.60));
+        toGarden.add(new CurvePoint(x(61.50), y(-40.00), 0.80, 0.80, 10.00, Math.toRadians(60.0), 0.60));
+        toGarden.add(new CurvePoint(x(61.50), y(-55.00), 0.40, 0.80, 8.00, Math.toRadians(60.0), 0.60));
+        scheduler.add(new FollowPathCommand(toGarden, fa(90.00), debug, 4)
+                .withName("Drive to Garden"));
+        scheduler.add(new WaitCommand(0.5).withName("Collect Pollen"));
+
+        // 5. Drive backwards around the hives, ending with heading 0
+        ArrayList<CurvePoint> aroundHives = new ArrayList<>();
+        aroundHives.add(new CurvePoint(x(61.50), y(-55.00), 0.60, 0.80, 8.00, Math.toRadians(60.0), 0.60));
+        aroundHives.add(new CurvePoint(x(60.00), y(-46.00), 0.80, 0.80, 10.00, Math.toRadians(60.0), 0.60));
+        aroundHives.add(new CurvePoint(x(46.00), y(-42.00), 1.00, 0.80, 10.00, Math.toRadians(60.0), 0.60));
+        aroundHives.add(new CurvePoint(x(-40.00), y(-42.00), 1.00, 0.80, 10.00, Math.toRadians(60.0), 0.60));
+        aroundHives.add(new CurvePoint(x(-52.00), y(-42.00), 0.60, 0.80, 8.00, Math.toRadians(60.0), 0.60));
+        scheduler.add(new FollowPathCommand(aroundHives, fa(-90.00), debug)
+                .withName("Drive Around Hives"));
+
+        // 6. Strafe left to the shooting spot, keeping heading 0
+        ArrayList<CurvePoint> toFrontHive = new ArrayList<>();
+        toFrontHive.add(new CurvePoint(x(-52.00), y(-42.00), 0.80, 0.80, 10.00, Math.toRadians(60.0), 0.60));
+        toFrontHive.add(new CurvePoint(x(-52.00), y(-14.00), 0.60, 0.80, 8.00, Math.toRadians(60.0), 0.60));
+        scheduler.add(new FollowPathCommand(toFrontHive, fa(0.00), debug)
+                .withName("Strafe to Front Hive"));
+
+        // 7. Shoot at the front hive
+        scheduler.add(new WaitForShotReadyCommand(2.0));
+        scheduler.add(new ShootCommand().withName("Shoot Garden Pollen"));
+
+        // 8. Stop the shooter and intake, then strafe right to park
+        scheduler.add(new StopShooterCommand());
+        scheduler.add(new IntakeCommand(0.0).withName("Intake OFF"));
+        scheduler.add(new SetIntakePositionCommand(Intake.IntakePosition.UP));
+        ArrayList<CurvePoint> toPark = new ArrayList<>();
+        toPark.add(new CurvePoint(x(-52.00), y(-14.00), 1.00, 0.80, 10.00, Math.toRadians(60.0), 0.60));
+        toPark.add(new CurvePoint(x(-46.00), y(-57.50), 0.60, 0.80, 8.00, Math.toRadians(60.0), 0.60));
+        scheduler.add(new FollowPathCommand(toPark, fa(180.00), debug)
+                .withName("Park"));
+    }
+
+    /**
      * FAR Variant B: Corner & Spike
      */
     public void buildFarCornerV2() {

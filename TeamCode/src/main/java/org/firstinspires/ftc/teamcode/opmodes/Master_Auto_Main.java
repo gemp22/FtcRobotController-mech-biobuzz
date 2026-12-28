@@ -40,7 +40,7 @@ public class Master_Auto_Main extends OpMode {
     }
 
     private static final String[] GARDEN_TITLES = {
-            "Shoot first 4 pollen and park",
+            "Sample: shoot 4, collect 4 from garden, shoot at front hive, park",
             "Shoot first 4 pollen, load from garden, shoot to opposite hive, then park",
             "Garden Variant C",
             "Garden Variant D",
@@ -279,7 +279,7 @@ public class Master_Auto_Main extends OpMode {
         if (category == FieldLocationCategory.GARDEN) {
             switch (variantIndex) {
                 case 0:
-                    factory.buildAleTest();
+                    factory.buildGardenSample();
                     break;
                 case 1:
                     factory.buildFarCornerV2();
