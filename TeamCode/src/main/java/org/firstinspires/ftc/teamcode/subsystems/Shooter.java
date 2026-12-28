@@ -143,7 +143,9 @@ public class Shooter {
         this.feeder = intake;
         this.turret = turret;
 
-        if (controlMode == ControlMode.AUTO_POLLEN || controlMode == ControlMode.AUTO_NECTAR) {
+        // Only while ON: otherwise the motors get a speed command and a stop on every loop
+        if (currentShooterState == ShooterState.ON
+                && (controlMode == ControlMode.AUTO_POLLEN || controlMode == ControlMode.AUTO_NECTAR)) {
             double distance = drivetrain.getDistanceFromHive(autoAlliance);
             interpolateAndApplyAutoShot(distance, controlMode == ControlMode.AUTO_POLLEN);
         }

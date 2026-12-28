@@ -167,7 +167,8 @@ public class CommandScheduler {
 
         // 4. If everything is done (main queue, active commands), start the teardown sequence naturally.
         // Only transition to teardown automatically if NOT in TeleOp mode
-        if (useAutoDeadline && !isBusy() && !isTeardownActive && hasSequenceStarted) {
+        // Don't use isBusy() here: it also counts the teardown queue, so teardown would never start.
+        if (useAutoDeadline && activeCommands.isEmpty() && mainQueue.isEmpty() && !isTeardownActive && hasSequenceStarted) {
             CommandBase.log("SCHEDULER", "Main sequence finished. Starting teardown sequence.");
             isTeardownActive = true;
         }

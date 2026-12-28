@@ -6,6 +6,7 @@ import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 
 import org.firstinspires.ftc.teamcode.commands.CommandBase;
 import org.firstinspires.ftc.teamcode.commands.CommandScheduler;
+import org.firstinspires.ftc.teamcode.commands.StopShooterCommand;
 import org.firstinspires.ftc.teamcode.commands.WaitCommand;
 import org.firstinspires.ftc.teamcode.hardware.RobotHardware;
 import org.firstinspires.ftc.teamcode.subsystems.Drivetrain;
@@ -265,6 +266,9 @@ public class Master_Auto_Main extends OpMode {
     }
 
     private void buildAutonomousSequence(Alliance.Color alliance, FieldLocationCategory category, int variantIndex, double delay) {
+        // Runs when the route finishes or the deadline hits
+        scheduler.addTeardown(new StopShooterCommand());
+
         // Added here so the delay applies to every route
         if (delay > 0) {
             scheduler.add(new WaitCommand(delay).withName("Start Delay"));
