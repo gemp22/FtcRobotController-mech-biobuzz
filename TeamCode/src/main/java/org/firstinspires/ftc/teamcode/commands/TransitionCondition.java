@@ -3,6 +3,8 @@ package org.firstinspires.ftc.teamcode.commands;
 
 import org.firstinspires.ftc.teamcode.subsystems.Drivetrain;
 import org.firstinspires.ftc.teamcode.subsystems.Intake;
+import org.firstinspires.ftc.teamcode.subsystems.Shooter;
+import org.firstinspires.ftc.teamcode.subsystems.Turret;
 
 /**
  * A functional interface for defining custom conditions under which a command
@@ -15,9 +17,9 @@ public interface TransitionCondition {
      *
      * @param drivetrain The robot's Drivetrain subsystem.
      * @param intake The robot's Intake subsystem.
-//     * @param shooter The robot's Shooter subsystem.
-//     * @param turret The robot's Turret subsystem.
+     * @param shooter The robot's Shooter subsystem.
+     * @param turret The robot's Turret subsystem.
      * @return True if the next command should be started, false otherwise.
      */
-    boolean shouldTransition(Drivetrain drivetrain, Intake intake);
+    boolean shouldTransition(Drivetrain drivetrain, Intake intake, Shooter shooter, Turret turret);
 }

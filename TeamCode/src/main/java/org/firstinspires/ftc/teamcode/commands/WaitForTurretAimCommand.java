@@ -4,6 +4,8 @@ package org.firstinspires.ftc.teamcode.commands;
 import com.qualcomm.robotcore.util.ElapsedTime;
 import org.firstinspires.ftc.teamcode.subsystems.Drivetrain;
 import org.firstinspires.ftc.teamcode.subsystems.Intake;
+import org.firstinspires.ftc.teamcode.subsystems.Shooter;
+import org.firstinspires.ftc.teamcode.subsystems.Turret;
 
 import java.util.Locale;
 
@@ -33,7 +35,7 @@ public class WaitForTurretAimCommand extends CommandBase {
     }
 
     @Override
-    public void start(Drivetrain drivetrain, Intake intake) {
+    public void start(Drivetrain drivetrain, Intake intake, Shooter shooter, Turret turret) {
 //        this.turret = turret;
         timer.reset();
         log(getName(), String.format(Locale.US, "Now waiting for turret to aim and settle (Timeout: %.1fs).", timeoutSeconds));

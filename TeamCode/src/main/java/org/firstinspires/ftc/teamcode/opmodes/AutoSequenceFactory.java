@@ -23,9 +23,8 @@ public class AutoSequenceFactory {
 //    private final Turret turret;
     private final Alliance.Color alliance;
     private final boolean isRed;
-    private final double startDelay;
 
-    public AutoSequenceFactory(CommandScheduler scheduler, Drivetrain drivetrain, Intake intake, Alliance.Color alliance, double startDelay) {
+    public AutoSequenceFactory(CommandScheduler scheduler, Drivetrain drivetrain, Intake intake, Alliance.Color alliance) {
         this.scheduler = scheduler;
         this.drivetrain = drivetrain;
         this.intake = intake;
@@ -33,7 +32,6 @@ public class AutoSequenceFactory {
 //        this.turret = turret;
         this.alliance = alliance;
         this.isRed = (alliance == Alliance.Color.RED);
-        this.startDelay = startDelay;
     }
 
     /**

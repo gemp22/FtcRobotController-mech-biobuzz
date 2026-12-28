@@ -67,7 +67,7 @@ public class TeleOp_Main extends OpMode {
         turret = new Turret(robot);
         shooter = new Shooter(robot);
         fieldSimulator = new FieldSimulator();
-        scheduler = new CommandScheduler(drivetrain, intake);
+        scheduler = new CommandScheduler(drivetrain, intake, shooter, turret);
 
         scheduler.setTeleOpMode(true);
 

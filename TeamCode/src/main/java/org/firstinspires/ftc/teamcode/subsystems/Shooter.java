@@ -228,6 +228,18 @@ public class Shooter {
         this.currentShooterState = state;
     }
 
+    /**
+     * Sets which alliance's hive the auto shot modes measure distance to.
+     * Does not change the control mode, so it does not spin up the flywheels.
+     */
+    public void setAlliance(Alliance.Color alliance) {
+        this.autoAlliance = alliance;
+    }
+
+    public Alliance.Color getAlliance() {
+        return autoAlliance;
+    }
+
     public void setShootPollen(Alliance.Color alliance) {
         this.controlMode = ControlMode.AUTO_POLLEN;
         this.autoAlliance = alliance;

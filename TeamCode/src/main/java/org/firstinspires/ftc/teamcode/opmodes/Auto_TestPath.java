@@ -13,6 +13,8 @@ import org.firstinspires.ftc.teamcode.hardware.RobotHardware;
 import org.firstinspires.ftc.teamcode.pathing.CurvePoint;
 import org.firstinspires.ftc.teamcode.subsystems.Drivetrain;
 import org.firstinspires.ftc.teamcode.subsystems.Intake;
+import org.firstinspires.ftc.teamcode.subsystems.Shooter;
+import org.firstinspires.ftc.teamcode.subsystems.Turret;
 
 import java.util.ArrayList;
 
@@ -28,8 +30,8 @@ public class Auto_TestPath extends OpMode {
     private RobotHardware robot;
     private Drivetrain drivetrain;
     private Intake intake;
-//    private Shooter shooter;
-//    private Turret turret;
+    private Shooter shooter;
+    private Turret turret;
 
     // --- MODIFIED: Use the new CommandScheduler ---
     private CommandScheduler scheduler;
@@ -45,11 +47,11 @@ public class Auto_TestPath extends OpMode {
         drivetrain = new Drivetrain(robot);
         drivetrain.setDebug(true);
         intake = new Intake(robot);
-//        shooter = new Shooter(robot);
-//        turret = new Turret(robot);
+        shooter = new Shooter(robot);
+        turret = new Turret(robot);
 
         // --- NEW: Instantiate the CommandScheduler ---
-        scheduler = new CommandScheduler(drivetrain, intake);
+        scheduler = new CommandScheduler(drivetrain, intake, shooter, turret);
 
         // 2. IMPORTANT: Reset odometry at the start of autonomous
         drivetrain.resetOdometry();

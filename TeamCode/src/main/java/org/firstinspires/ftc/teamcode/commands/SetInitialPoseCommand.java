@@ -5,6 +5,8 @@ import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.Pose2D;
 import org.firstinspires.ftc.teamcode.subsystems.Drivetrain;
 import org.firstinspires.ftc.teamcode.subsystems.Intake;
+import org.firstinspires.ftc.teamcode.subsystems.Shooter;
+import org.firstinspires.ftc.teamcode.subsystems.Turret;
 
 import java.util.Locale;
 
@@ -35,7 +37,7 @@ public class SetInitialPoseCommand extends CommandBase {
     }
 
     @Override
-    public void start(Drivetrain drivetrain, Intake intake) {
+    public void start(Drivetrain drivetrain, Intake intake, Shooter shooter, Turret turret) {
         if (drivetrain != null) {
             log(getName(), String.format(Locale.US, "Setting initial pose to: X:%.2f, Y:%.2f, H:%.2f",
                     initialPose.getX(DistanceUnit.INCH),

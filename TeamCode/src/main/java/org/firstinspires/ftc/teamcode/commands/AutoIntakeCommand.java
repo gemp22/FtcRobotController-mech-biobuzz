@@ -8,6 +8,8 @@ import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.Pose2D;
 import org.firstinspires.ftc.teamcode.subsystems.Drivetrain;
 import org.firstinspires.ftc.teamcode.subsystems.Intake;
+import org.firstinspires.ftc.teamcode.subsystems.Shooter;
+import org.firstinspires.ftc.teamcode.subsystems.Turret;
 import org.firstinspires.ftc.teamcode.util.Alliance;
 
 
@@ -92,7 +94,7 @@ public class AutoIntakeCommand extends CommandBase {
     }
 
     @Override
-    public void start(Drivetrain drivetrain, Intake intake) {
+    public void start(Drivetrain drivetrain, Intake intake, Shooter shooter, Turret turret) {
         this.drivetrain = drivetrain;
         this.intake = intake;
         this.alliance = Alliance.Color.RED;

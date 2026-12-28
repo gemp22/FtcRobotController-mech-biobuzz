@@ -7,6 +7,7 @@ import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.Pose2D;
 import org.firstinspires.ftc.teamcode.subsystems.Drivetrain;
 import org.firstinspires.ftc.teamcode.subsystems.Intake;
+import org.firstinspires.ftc.teamcode.subsystems.Shooter;
 import org.firstinspires.ftc.teamcode.subsystems.Turret;
 import org.firstinspires.ftc.teamcode.util.Blackboard;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
@@ -40,11 +41,16 @@ public abstract class CommandBase implements Command {
      * This should be called from the stop() method of an OpMode.
      * @param drivetrain The Drivetrain subsystem.
      * @param turret The Turret subsystem.
+     * @param selectedAlliance The alliance the auto ran with. If UNKNOWN (auto never started),
+     *                         the Limelight detection is used, then BLUE.
      */
-    public static void saveAutoState(Drivetrain drivetrain, Turret turret) {
+    public static void saveAutoState(Drivetrain drivetrain, Turret turret, Alliance.Color selectedAlliance) {
         Pose2D finalPose = drivetrain.getPose();
         double finalTurretAngle = turret.getTurretPosition();
-        Alliance.Color alliance = turret.getLimelightDetectionResult().getAlliance();
+        Alliance.Color alliance = selectedAlliance;
+        if (alliance == Alliance.Color.UNKNOWN) {
+            alliance = turret.getLimelightDetectionResult().getAlliance();
+        }
         if (alliance == Alliance.Color.UNKNOWN) {
             alliance = Alliance.Color.BLUE;
         }
@@ -88,7 +94,7 @@ public abstract class CommandBase implements Command {
     }
 
     @Override
-    public boolean isReadyForNext(Drivetrain drivetrain, Intake intake) {
+    public boolean isReadyForNext(Drivetrain drivetrain, Intake intake, Shooter shooter, Turret turret) {
         // If this command has already triggered a transition, it can't trigger another one.
         if (hasTriggeredTransition) {
             return false;
@@ -97,7 +103,7 @@ public abstract class CommandBase implements Command {
         boolean isReady = false;
         // If a custom condition is set, use it.
         if (transitionCondition != null) {
-            isReady = transitionCondition.shouldTransition(drivetrain, intake);
+            isReady = transitionCondition.shouldTransition(drivetrain, intake, shooter, turret);
         } else {
             // Default behavior: ready for next only when fully finished.
             isReady = isFinished();
@@ -122,7 +128,7 @@ public abstract class CommandBase implements Command {
 
     // Abstract methods from the Command interface that concrete classes must implement
     @Override
-    public abstract void start(Drivetrain drivetrain, Intake intake);
+    public abstract void start(Drivetrain drivetrain, Intake intake, Shooter shooter, Turret turret);
     @Override
     public abstract void update();
     @Override

@@ -17,6 +17,8 @@ import org.firstinspires.ftc.teamcode.hardware.RobotHardware;
 import org.firstinspires.ftc.teamcode.pathing.CurvePoint;
 import org.firstinspires.ftc.teamcode.subsystems.Drivetrain;
 import org.firstinspires.ftc.teamcode.subsystems.Intake;
+import org.firstinspires.ftc.teamcode.subsystems.Shooter;
+import org.firstinspires.ftc.teamcode.subsystems.Turret;
 
 import java.util.ArrayList;
 import java.util.LinkedList;
@@ -31,8 +33,8 @@ public class TeleOp_LivePathTuner extends OpMode {
     private RobotHardware robot;
     private Drivetrain drivetrain;
     private Intake intake;
-//    private Shooter shooter;
-//    private Turret turret;
+    private Shooter shooter;
+    private Turret turret;
 
     // --- Path Listening ---
     private ListenForCurvePoints listener;
@@ -58,8 +60,8 @@ public class TeleOp_LivePathTuner extends OpMode {
         drivetrain = new Drivetrain(robot);
         drivetrain.setDebug(true);
 //        intake = new Intake(robot);
-//        shooter = new Shooter(robot);
-//        turret = new Turret(robot);
+        shooter = new Shooter(robot);
+        turret = new Turret(robot);
 
         drivetrain.resetOdometry();
         drivetrain.setPosition(new Pose2D(DistanceUnit.INCH,0, 0, AngleUnit.DEGREES,0));
@@ -237,7 +239,7 @@ public class TeleOp_LivePathTuner extends OpMode {
         isGoingHome = false; // Reset the flag whenever a command starts
         currentCommand = commandQueue.poll();
         if (currentCommand != null) {
-            currentCommand.start(drivetrain, intake);
+            currentCommand.start(drivetrain, intake, shooter, turret);
         }
     }
 

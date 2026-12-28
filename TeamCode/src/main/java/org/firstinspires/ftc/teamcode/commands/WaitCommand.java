@@ -3,6 +3,8 @@ package org.firstinspires.ftc.teamcode.commands;
 import com.qualcomm.robotcore.util.ElapsedTime;
 import org.firstinspires.ftc.teamcode.subsystems.Drivetrain;
 import org.firstinspires.ftc.teamcode.subsystems.Intake;
+import org.firstinspires.ftc.teamcode.subsystems.Shooter;
+import org.firstinspires.ftc.teamcode.subsystems.Turret;
 
 /**
  * A simple command that does nothing but wait for a specified amount of time.
@@ -25,7 +27,7 @@ public class WaitCommand extends CommandBase {
      * When the command starts, it resets the timer.
      */
     @Override
-    public void start(Drivetrain drivetrain, Intake intake) {
+    public void start(Drivetrain drivetrain, Intake intake, Shooter shooter, Turret turret) {
         timer.reset();
         log(getName(), String.format("Waiting for %.2f seconds.", timeoutSeconds));
     }

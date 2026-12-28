@@ -13,6 +13,8 @@ import org.firstinspires.ftc.teamcode.commands.CommandScheduler;
 import org.firstinspires.ftc.teamcode.hardware.RobotHardware;
 import org.firstinspires.ftc.teamcode.subsystems.Drivetrain;
 import org.firstinspires.ftc.teamcode.subsystems.Intake;
+import org.firstinspires.ftc.teamcode.subsystems.Shooter;
+import org.firstinspires.ftc.teamcode.subsystems.Turret;
 import org.firstinspires.ftc.teamcode.util.Alliance;
 import org.firstinspires.ftc.teamcode.util.MissionExecutor;
 import org.firstinspires.ftc.teamcode.util.MissionListener;
@@ -29,6 +31,8 @@ public class TeleOp_MissionRunner extends OpMode {
     private RobotHardware robot;
     private Drivetrain drivetrain;
     private Intake intake;
+    private Shooter shooter;
+    private Turret turret;
     private CommandScheduler scheduler;
     private MissionListener listener;
     private MissionExecutor executor;
@@ -54,7 +58,9 @@ public class TeleOp_MissionRunner extends OpMode {
         drivetrain.resetOdometry();
 
         intake = new Intake(robot);
-        scheduler = new CommandScheduler(drivetrain, intake);
+        shooter = new Shooter(robot);
+        turret = new Turret(robot);
+        scheduler = new CommandScheduler(drivetrain, intake, shooter, turret);
         scheduler.setTeleOpMode(true); // Disable auto deadline for tuning/testing
 
         listener = MissionListener.getInstance();

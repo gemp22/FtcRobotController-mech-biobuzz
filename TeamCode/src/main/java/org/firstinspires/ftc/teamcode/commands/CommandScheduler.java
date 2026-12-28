@@ -4,6 +4,8 @@ package org.firstinspires.ftc.teamcode.commands;
 import com.qualcomm.robotcore.util.ElapsedTime;
 import org.firstinspires.ftc.teamcode.subsystems.Drivetrain;
 import org.firstinspires.ftc.teamcode.subsystems.Intake;
+import org.firstinspires.ftc.teamcode.subsystems.Shooter;
+import org.firstinspires.ftc.teamcode.subsystems.Turret;
 
 import java.util.ArrayList;
 import java.util.LinkedList;
@@ -20,8 +22,8 @@ public class CommandScheduler {
 
     private final Drivetrain drivetrain;
     private final Intake intake;
-//    private final Shooter shooter;
-//    private final Turret turret;
+    private final Shooter shooter;
+    private final Turret turret;
 
     private final Queue<Command> mainQueue = new LinkedList<>();
     private final Queue<Command> teardownQueue = new LinkedList<>();
@@ -36,15 +38,15 @@ public class CommandScheduler {
      * Constructor with a configurable deadline
      * @param drivetrain The robot's Drivetrain subsystem.
      * @param intake The robot's Intake subsystem.
-//     * @param shooter The robot's Shooter subsystem.
-//     * @param turret The robot's Turret subsystem.
+     * @param shooter The robot's Shooter subsystem.
+     * @param turret The robot's Turret subsystem.
      * @param deadlineSeconds The time in seconds at which to force the teardown sequence.
      */
-    public CommandScheduler(Drivetrain drivetrain, Intake intake, double deadlineSeconds) {
+    public CommandScheduler(Drivetrain drivetrain, Intake intake, Shooter shooter, Turret turret, double deadlineSeconds) {
         this.drivetrain = drivetrain;
         this.intake = intake;
-//        this.shooter = shooter;
-//        this.turret = turret;
+        this.shooter = shooter;
+        this.turret = turret;
         this.autoDeadlineS = deadlineSeconds; // Set the deadline from the parameter
         isTimerStarted = false;
         masterTimer.reset();
@@ -54,12 +56,12 @@ public class CommandScheduler {
      * Creates a CommandScheduler with a default teardown deadline of 28.0 seconds.
      * @param drivetrain The Drivetrain subsystem.
      * @param intake The Intake subsystem.
-//     * @param shooter The Shooter subsystem.
-//     * @param turret The Turret subsystem.
+     * @param shooter The Shooter subsystem.
+     * @param turret The Turret subsystem.
      */
-    public CommandScheduler(Drivetrain drivetrain, Intake intake) {
+    public CommandScheduler(Drivetrain drivetrain, Intake intake, Shooter shooter, Turret turret) {
         // Chain to the new constructor, providing a default value.
-        this(drivetrain, intake, 28.0);
+        this(drivetrain, intake, shooter, turret, 28.0);
     }
 
     public static double getElapsedTime() {
@@ -155,7 +157,7 @@ public class CommandScheduler {
         Queue<Command> queueToCheck = isTeardownActive ? teardownQueue : mainQueue;
         if (!queueToCheck.isEmpty()) {
             for (Command cmd : activeCommands) {
-                if (cmd.isReadyForNext(drivetrain, intake)) {
+                if (cmd.isReadyForNext(drivetrain, intake, shooter, turret)) {
                     CommandBase.log("SCHEDULER", String.format("Command '%s' is ready for transition. Starting next.", cmd.getName()));
                     startNextCommand(queueToCheck);
                     break;
@@ -225,7 +227,7 @@ public class CommandScheduler {
                 CommandBase.log("SCHEDULER", String.format("Pulling from queue and starting: '%s'", nextCmd.getName()));
                 // Reset the transition flag before starting, in case the command is being reused.
                 nextCmd.resetTransition();
-                nextCmd.start(drivetrain, intake);
+                nextCmd.start(drivetrain, intake, shooter, turret);
                 activeCommands.add(nextCmd);
             }
         }

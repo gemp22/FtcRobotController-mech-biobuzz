@@ -2,6 +2,8 @@ package org.firstinspires.ftc.teamcode.commands;
 
 import org.firstinspires.ftc.teamcode.subsystems.Drivetrain;
 import org.firstinspires.ftc.teamcode.subsystems.Intake;
+import org.firstinspires.ftc.teamcode.subsystems.Shooter;
+import org.firstinspires.ftc.teamcode.subsystems.Turret;
 
 /**
  * A command that allows for controlling intake and feeder motor powers directly.
@@ -21,7 +23,7 @@ public class IntakeCommand extends CommandBase {
     }
 
     @Override
-    public void start(Drivetrain drivetrain, Intake intake) {
+    public void start(Drivetrain drivetrain, Intake intake, Shooter shooter, Turret turret) {
         if (intake != null) {
             log(getName(), "Setting intake power: " + intakePower + ", feeder power: " + feederPower);
             intake.setPowers(intakePower, feederPower);

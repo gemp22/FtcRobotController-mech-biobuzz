@@ -5,6 +5,8 @@ import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 import org.firstinspires.ftc.teamcode.pathing.CurvePoint;
 import org.firstinspires.ftc.teamcode.subsystems.Drivetrain;
 import org.firstinspires.ftc.teamcode.subsystems.Intake;
+import org.firstinspires.ftc.teamcode.subsystems.Shooter;
+import org.firstinspires.ftc.teamcode.subsystems.Turret;
 
 import java.util.ArrayList;
 
@@ -72,7 +74,7 @@ public class FollowPathCommand extends CommandBase {
 
         // Create a lambda that implements the TransitionCondition interface.
         // This lambda captures the finalPoint and distanceInches values.
-        TransitionCondition condition = (d, i) -> {
+        TransitionCondition condition = (d, i, s, t) -> {
             // Get the robot's current pose from the Drivetrain subsystem
             double robotX = d.getPose().getX(DistanceUnit.INCH);
             double robotY = d.getPose().getY(DistanceUnit.INCH);
@@ -99,7 +101,7 @@ public class FollowPathCommand extends CommandBase {
      */
     public FollowPathCommand transitionImmediately() {
         // A lambda that always returns true, so the scheduler moves on right away.
-        this.setTransitionCondition((d, i) -> true);
+        this.setTransitionCondition((d, i, s, t) -> true);
         return this;
     }
 
@@ -113,7 +115,7 @@ public class FollowPathCommand extends CommandBase {
      * Called when the command begins. It tells the Drivetrain to start following the path.
      */
     @Override
-    public void start(Drivetrain drivetrain, Intake intake) {
+    public void start(Drivetrain drivetrain, Intake intake, Shooter shooter, Turret turret) {
         this.drivetrain = drivetrain;
         timer.reset(); // Start the timeout timer
         log(getName(), String.format("Started (Timeout: %.1fs).", timeoutSeconds));

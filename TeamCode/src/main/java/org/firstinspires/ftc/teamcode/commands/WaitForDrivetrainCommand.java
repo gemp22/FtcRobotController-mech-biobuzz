@@ -3,6 +3,8 @@ package org.firstinspires.ftc.teamcode.commands;
 
 import org.firstinspires.ftc.teamcode.subsystems.Drivetrain;
 import org.firstinspires.ftc.teamcode.subsystems.Intake;
+import org.firstinspires.ftc.teamcode.subsystems.Shooter;
+import org.firstinspires.ftc.teamcode.subsystems.Turret;
 
 /**
  * A simple command that waits until the Drivetrain is no longer busy.
@@ -13,7 +15,7 @@ public class WaitForDrivetrainCommand extends CommandBase {
     private Drivetrain drivetrain;
 
     @Override
-    public void start(Drivetrain drivetrain, Intake intake) {
+    public void start(Drivetrain drivetrain, Intake intake, Shooter shooter, Turret turret) {
         this.drivetrain = drivetrain;
         log(getName(), "Now waiting for drivetrain to finish its path.");
     }

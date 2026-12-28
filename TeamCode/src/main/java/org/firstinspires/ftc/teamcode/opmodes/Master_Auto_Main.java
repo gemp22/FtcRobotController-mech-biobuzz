@@ -6,9 +6,11 @@ import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 
 import org.firstinspires.ftc.teamcode.commands.CommandBase;
 import org.firstinspires.ftc.teamcode.commands.CommandScheduler;
+import org.firstinspires.ftc.teamcode.commands.WaitCommand;
 import org.firstinspires.ftc.teamcode.hardware.RobotHardware;
 import org.firstinspires.ftc.teamcode.subsystems.Drivetrain;
 import org.firstinspires.ftc.teamcode.subsystems.Intake;
+import org.firstinspires.ftc.teamcode.subsystems.Shooter;
 import org.firstinspires.ftc.teamcode.subsystems.Turret;
 import org.firstinspires.ftc.teamcode.util.Alliance;
 
@@ -26,6 +28,7 @@ public class Master_Auto_Main extends OpMode {
     private RobotHardware robot;
     private Drivetrain drivetrain;
     private Intake intake;
+    private Shooter shooter;
     private Turret turret;
     private CommandScheduler scheduler;
 
@@ -57,6 +60,7 @@ public class Master_Auto_Main extends OpMode {
     private int selectedVariantIndex = 0; // 0 to 4 within the detected category for Auto Mode
     private final String[] variantLabels = {"A", "B", "C", "D", "E"};
     private double startDelay = 0.0;
+    private Alliance.Color selectedAlliance = Alliance.Color.UNKNOWN; // Set when auto starts
 
     @Override
     public void init() {
@@ -67,10 +71,11 @@ public class Master_Auto_Main extends OpMode {
 
         drivetrain = new Drivetrain(robot);
         intake = new Intake(robot);
+        shooter = new Shooter(robot);
         turret = new Turret(robot);
 
         drivetrain.resetOdometry();
-        scheduler = new CommandScheduler(drivetrain, intake, 29.0);
+        scheduler = new CommandScheduler(drivetrain, intake, shooter, turret, 29.0);
 
         turret.startLimelightDetecting();
 
@@ -153,6 +158,10 @@ public class Master_Auto_Main extends OpMode {
                     startDelay);
         }
 
+        selectedAlliance = alliance;
+        turret.setAllianceToTrack(alliance);
+        shooter.setAlliance(alliance);
+
         buildAutonomousSequence(alliance, category, variant, startDelay);
     }
 
@@ -163,6 +172,7 @@ public class Master_Auto_Main extends OpMode {
         }
         drivetrain.update();
         intake.update();
+        shooter.update(intake, turret, drivetrain);
         turret.update(drivetrain);
         scheduler.update();
         updateTelemetry();
@@ -170,7 +180,7 @@ public class Master_Auto_Main extends OpMode {
 
     @Override
     public void stop() {
-        CommandBase.saveAutoState(drivetrain, turret);
+        CommandBase.saveAutoState(drivetrain, turret, selectedAlliance);
         if (scheduler != null) scheduler.reset();
         super.stop();
     }
@@ -255,7 +265,12 @@ public class Master_Auto_Main extends OpMode {
     }
 
     private void buildAutonomousSequence(Alliance.Color alliance, FieldLocationCategory category, int variantIndex, double delay) {
-        AutoSequenceFactory factory = new AutoSequenceFactory(scheduler, drivetrain, intake, alliance, delay);
+        // Added here so the delay applies to every route
+        if (delay > 0) {
+            scheduler.add(new WaitCommand(delay).withName("Start Delay"));
+        }
+
+        AutoSequenceFactory factory = new AutoSequenceFactory(scheduler, drivetrain, intake, alliance);
 
         if (category == FieldLocationCategory.GARDEN) {
             switch (variantIndex) {
