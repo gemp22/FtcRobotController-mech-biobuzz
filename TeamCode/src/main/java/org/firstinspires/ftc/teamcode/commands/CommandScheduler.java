@@ -188,6 +188,12 @@ public class CommandScheduler {
         }
         activeCommands.clear();
 
+        // Ending a FollowPathCommand doesn't clear its path, so stop the drivetrain explicitly
+        // or it would keep driving after the deadline.
+        if (drivetrain != null) {
+            drivetrain.stop();
+        }
+
         // Clear any remaining commands in the main queue
         if (!mainQueue.isEmpty()) {
             CommandBase.logError("SCHEDULER", String.format("DEADLINE: Clearing %d remaining commands from main queue.", mainQueue.size()));
