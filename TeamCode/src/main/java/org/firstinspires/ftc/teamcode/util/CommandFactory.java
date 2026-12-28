@@ -53,6 +53,13 @@ public class CommandFactory {
                 requireArgs(className, args, 1);
                 return new SetIntakePositionCommand(Intake.IntakePosition.valueOf(parseEnumName(args.get(0))));
 
+            case "SetWedgePositionCommand": // [BOTTOM], [MIDDLE] or [TOP], or [position, timeout] to wait for it
+                requireArgs(className, args, 1, 2);
+                Intake.LiftState wedgePosition = Intake.LiftState.valueOf(parseEnumName(args.get(0)));
+                return args.size() == 1
+                        ? new SetWedgePositionCommand(wedgePosition)
+                        : new SetWedgePositionCommand(wedgePosition, number(args, 1));
+
             case "AutoIntakeCommand": // [heading] or [heading, canScan, searchTimeout, blindDriveInches, maxTotalDistance]
                 requireArgs(className, args, 1, 5);
                 double startHeading = resolveHeading(number(args, 0), alliance);
