@@ -682,7 +682,12 @@ public void toggleIntakeControlMode() {
     }
 
     // Camera & sensor state
+    /**
+     * Turns the intake camera on or off. It is off by default, because reading it slows down the loop.
+     * Turn it on before using any of the ball methods below, and off when done.
+     */
     public void enableCameraSensing(boolean enable) {
+        intakeCamera.setEnabled(enable);
     }
 
     public boolean isBallInFront() {

@@ -165,6 +165,7 @@ public class Subsystem_Test extends OpMode {
 
         drivetrain = new Drivetrain(robot);
         intake = new Intake(robot);
+        intake.enableCameraSensing(true); // The test screens show what the camera sees
         turret = new Turret(robot);
         shooter = new Shooter(robot);
 

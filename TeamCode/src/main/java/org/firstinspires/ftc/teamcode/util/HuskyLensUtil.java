@@ -78,6 +78,7 @@ public class HuskyLensUtil {
     }
 
     private final HuskyLens huskyLens;
+    private boolean isEnabled = false; // Every read is a slow I2C call, so only read when someone needs it
 
     // The "best" ball is the one we are most confident is centered and ready for intake.
     private BallData bestBall = null;
@@ -106,10 +107,24 @@ public class HuskyLensUtil {
     }
 
     /**
+     * Turns camera reading on or off. While on, the camera is read on every loop.
+     * Turning it off also forgets the last ball, so nobody can chase an old one.
+     */
+    public void setEnabled(boolean enabled) {
+        isEnabled = enabled;
+        if (!enabled) {
+            bestBall = null;
+            bestCluster = null;
+        }
+    }
+
+    /**
      * Processes camera data to identify the best individual target and the best cluster.
-     * Must be called in every loop of the OpMode.
+     * Must be called in every loop of the OpMode. Does nothing while the camera is off.
      */
     public void update() {
+        if (!isEnabled) return;
+
         HuskyLens.Block[] blocks = huskyLens.blocks();
 
         // Reset state
@@ -217,7 +232,9 @@ public class HuskyLensUtil {
      * Adds comprehensive telemetry for both single targets and clusters.
      */
     public void addTelemetry(Telemetry telemetry) {
-        if (isClusterDetected()) {
+        if (!isEnabled) {
+            telemetry.addData("Intake Vision", "Camera OFF");
+        } else if (isClusterDetected()) {
             telemetry.addData("Intake Vision", "CLUSTER FOUND (%d balls)", bestCluster.getBallCount());
             telemetry.addData("  > Cluster Center", "%d, %d", bestCluster.centerX, bestCluster.centerY);
             telemetry.addData("  > Total Area", bestCluster.totalArea);
