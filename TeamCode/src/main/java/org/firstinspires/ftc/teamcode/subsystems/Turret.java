@@ -13,6 +13,7 @@ import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.firstinspires.ftc.teamcode.hardware.RobotHardware;
 import org.firstinspires.ftc.teamcode.util.Alliance;
 import org.firstinspires.ftc.teamcode.util.LimelightClusterTracker;
+import org.firstinspires.ftc.teamcode.util.SmallChangeFilter;
 import org.firstinspires.ftc.teamcode.util.UdpClientPlot;
 import org.firstinspires.ftc.teamcode.util.pid.PIDFVController;
 
@@ -66,6 +67,7 @@ public class Turret {
     private static final double MAX_ANGLE_DEG = 180.0; // Max rotation in either direction from zero
     private static final double MIN_ANGLE_DEG = -180.0;
     private static final double MANUAL_DEADBAND = 0.05;
+    private static final double MIN_POWER_CHANGE = 0.002; // Smaller power changes are not sent to the servo
 
     // BIOBUZZ AprilTag cluster IDs (4 tags per cluster)
     private static final int[] RED_FIELD_TAG_IDS = {30, 31, 32, 33};
@@ -89,6 +91,7 @@ public class Turret {
     private final PIDFVController pidController = new PIDFVController(0.003, 0.0, 0.0004, 0.079, 0.001);
     private final ElapsedTime velocityTimer = new ElapsedTime();
     private double lastTargetPosition = 0.0;
+    private final SmallChangeFilter powerFilter = new SmallChangeFilter(MIN_POWER_CHANGE);
 
 
     // --- STATE VARIABLES ---
@@ -152,6 +155,9 @@ public class Turret {
      * Periodic update method with Drivetrain parameter for odometry tracking.
      */
     public void update(Drivetrain drivetrain) {
+        // Odometry aiming does not use the camera, so stop polling it unless it is still detecting the alliance
+        clusterTracker.setPaused(controlMode == ControlMode.ODO_TRACKING
+                && clusterTracker.getMode() != LimelightClusterTracker.Mode.DETECTING);
         clusterTracker.update();
 
         boolean isZeroSwitchPressed = isZeroSwitchPressed();
@@ -202,7 +208,7 @@ public class Turret {
         // 2. Manual power override
         if (controlMode == ControlMode.MANUAL) {
             double power = applySoftwareLimitPower(currentPos, manualPower);
-            if (turretServo != null) turretServo.setPower(Range.clip(power, -1.0, 1.0));
+            if (turretServo != null) turretServo.setPower(powerFilter.apply(Range.clip(power, -1.0, 1.0)));
 
             if (isDebugEnabled && plotClient != null) {
                 sendDebugPlot(targetPosition, currentPos, power, targetVelocity);
@@ -215,7 +221,7 @@ public class Turret {
         output = applySoftwareLimitPower(currentPos, output);
 
         if (turretServo != null) {
-            turretServo.setPower(Range.clip(output, -1.0, 1.0));
+            turretServo.setPower(powerFilter.apply(Range.clip(output, -1.0, 1.0)));
         }
 
         if (isDebugEnabled && plotClient != null) {
@@ -371,7 +377,7 @@ public class Turret {
         if (pos != null && pos.isValid()) {
             return true;
         }
-        if (limelight == null) return false;
+        if (limelight == null || clusterTracker.isPaused()) return false;
         LLResult result = limelight.getLatestResult();
         return result != null && result.isValid();
     }

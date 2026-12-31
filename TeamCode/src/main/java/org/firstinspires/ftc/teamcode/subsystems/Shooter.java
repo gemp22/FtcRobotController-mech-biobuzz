@@ -5,6 +5,7 @@ import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.PIDFCoefficients;
 import com.qualcomm.robotcore.hardware.Servo;
+import com.qualcomm.robotcore.util.ElapsedTime;
 import com.qualcomm.robotcore.util.Range;
 
 import org.firstinspires.ftc.robotcore.external.Telemetry;
@@ -12,6 +13,7 @@ import org.firstinspires.ftc.robotcore.external.navigation.CurrentUnit;
 import org.firstinspires.ftc.teamcode.hardware.RobotHardware;
 import org.firstinspires.ftc.teamcode.util.Alliance;
 import org.firstinspires.ftc.teamcode.util.FlyWheel;
+import org.firstinspires.ftc.teamcode.util.SmallChangeFilter;
 import org.firstinspires.ftc.teamcode.util.TurretDistance;
 
 import java.util.Locale;
@@ -74,6 +76,8 @@ public class Shooter {
     // Tolerances
     private static final double RPM_TOLERANCE = 50.0;
     private static final double HOOD_TOLERANCE = 0.001;
+    private static final double HOOD_MIN_CHANGE = 0.0005; // About the smallest step the hub can send to the servo
+    private static final double STOP_RESEND_MS = 500.0; // While OFF, repeat the stop this often, in case the hub lost it
 
 
     // --- HARDWARE & SUBCONTROLLERS ---
@@ -105,6 +109,11 @@ public class Shooter {
 
     // Hood servo state
     private double targetHoodPosition = 0.493;
+    private final SmallChangeFilter hoodFilter = new SmallChangeFilter(HOOD_MIN_CHANGE);
+
+    // Stop tracking, so the motors are not told to stop on every loop while OFF
+    private boolean motorsStopped = false;
+    private final ElapsedTime stopTimer = new ElapsedTime();
 
 
     // --- CONSTRUCTOR ---
@@ -151,6 +160,7 @@ public class Shooter {
         }
 
         if (currentShooterState == ShooterState.ON) {
+            motorsStopped = false;
             if (controlMode == ControlMode.PID || controlMode == ControlMode.AUTO_POLLEN || controlMode == ControlMode.AUTO_NECTAR) {
                 flyWheel1.update();
                 flyWheel2.update();
@@ -158,7 +168,7 @@ public class Shooter {
                 motor1.setPower(shooter1Power);
                 motor2.setPower(shooter2Power);
             }
-        } else {
+        } else if (needsStop()) {
             stop();
         }
 
@@ -210,6 +220,17 @@ public class Shooter {
     }
 
     /**
+     * While OFF, checks if the motors must be told to stop: they were just running, something
+     * gave them a new speed or power, or it is time to repeat the stop.
+     */
+    private boolean needsStop() {
+        return !motorsStopped
+                || flyWheel1.getTargetRPM() != 0.0 || flyWheel2.getTargetRPM() != 0.0
+                || shooter1Power != 0.0 || shooter2Power != 0.0
+                || stopTimer.milliseconds() >= STOP_RESEND_MS;
+    }
+
+    /**
      * Stops all shooter motors and resets power and RPM setpoints to zero.
      */
     public void stop() {
@@ -221,6 +242,8 @@ public class Shooter {
         motor2.setPower(0.0);
         flyWheel1.stop();
         flyWheel2.stop();
+        motorsStopped = true;
+        stopTimer.reset();
     }
 
 
@@ -343,7 +366,7 @@ public class Shooter {
 
     private void applyHoodPosition() {
         double adjustedPos = calculateAdjustedHoodPosition(targetHoodPosition);
-        hood.setPosition(adjustedPos);
+        hood.setPosition(hoodFilter.apply(adjustedPos));
     }
 
     public void setHoodPosition(double targetPosition) {

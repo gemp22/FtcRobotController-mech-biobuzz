@@ -47,6 +47,9 @@ public class LimelightClusterTracker {
     private Mode mode = Mode.OFF;
     private Alliance.Color trackedAlliance = Alliance.Color.UNKNOWN;
     private LLResult cachedResult = null;
+    private boolean isDebugEnabled = false;
+    private boolean isPaused = false;
+    private LLResult resultBeforePause = null; // Old result to ignore after resuming
 
     // Sliding windows for detection
     private final List<Alliance.Color> allianceWindow = new ArrayList<>();
@@ -123,6 +126,33 @@ public class LimelightClusterTracker {
         pollTimer.reset();
     }
 
+    /**
+     * Enables or disables printing every result to the log. Keep it off in matches: it prints on every loop.
+     */
+    public void setDebug(boolean enable) {
+        this.isDebugEnabled = enable;
+    }
+
+    /**
+     * Pauses or resumes reading results from the Limelight. While paused there is no valid cluster.
+     * Safe to call on every loop.
+     */
+    public void setPaused(boolean pause) {
+        if (limelight == null || pause == isPaused) return;
+        isPaused = pause;
+        if (pause) {
+            limelight.pause();
+        } else {
+            // The Limelight still holds its last result from before the pause: don't aim with it
+            resultBeforePause = limelight.getLatestResult();
+            limelight.start();
+        }
+    }
+
+    public boolean isPaused() {
+        return isPaused;
+    }
+
     public Mode getMode() {
         return mode;
     }
@@ -166,7 +196,7 @@ public class LimelightClusterTracker {
      * Called once per loop to poll the Limelight results every 1 second (configurable via RESULT_POLL_INTERVAL_MS).
      */
     public void update() {
-        if (limelight == null || mode == Mode.OFF) {
+        if (limelight == null || mode == Mode.OFF || isPaused) {
             cachedResult = null;
             return;
         }
@@ -174,11 +204,18 @@ public class LimelightClusterTracker {
         if (pollTimer.milliseconds() >= RESULT_POLL_INTERVAL_MS) {
             pollTimer.reset();
             cachedResult = limelight.getLatestResult();
-            System.out.printf(Locale.US, "[%.3fs] LIMELIGHT_TRACKER update (polled): mode=%s, resultValid=%s, fiducials=%d%n",
-                    System.currentTimeMillis() / 1000.0,
-                    mode,
-                    (cachedResult != null && cachedResult.isValid()),
-                    (cachedResult != null ? cachedResult.getFiducialResults().size() : 0));
+            if (cachedResult == resultBeforePause) {
+                cachedResult = null; // No new result since resuming
+            } else {
+                resultBeforePause = null;
+            }
+            if (isDebugEnabled) {
+                System.out.printf(Locale.US, "[%.3fs] LIMELIGHT_TRACKER update (polled): mode=%s, resultValid=%s, fiducials=%d%n",
+                        System.currentTimeMillis() / 1000.0,
+                        mode,
+                        (cachedResult != null && cachedResult.isValid()),
+                        (cachedResult != null ? cachedResult.getFiducialResults().size() : 0));
+            }
         }
 
         if (mode == Mode.DETECTING) {
@@ -224,8 +261,10 @@ public class LimelightClusterTracker {
     }
 
     private ClusterCenterEstimate getClusterCenterSimplified(List<FiducialResult> fiducials, int[] tagIds) {
-        System.out.printf(Locale.US, "[%.3fs] LIMELIGHT_TRACKER getClusterCenterSimplified: looking for tagIds=%s in total fiducials=%d%n",
-                System.currentTimeMillis() / 1000.0, java.util.Arrays.toString(tagIds), fiducials.size());
+        if (isDebugEnabled) {
+            System.out.printf(Locale.US, "[%.3fs] LIMELIGHT_TRACKER getClusterCenterSimplified: looking for tagIds=%s in total fiducials=%d%n",
+                    System.currentTimeMillis() / 1000.0, java.util.Arrays.toString(tagIds), fiducials.size());
+        }
 
         // Physical horizontal offsets from the cluster center (meters).
         // Index 0: -6.5 in (-0.1651 m)
@@ -265,8 +304,10 @@ public class LimelightClusterTracker {
                 zTag = targetPose.getPosition().z;
             }
 
-            System.out.printf(Locale.US, "[%.3fs]   -> simplified matched tagID=%d at index=%d, tx=%.2f, z=%.2f%n",
-                    System.currentTimeMillis() / 1000.0, tag.getFiducialId(), tagIndex, tx, zTag);
+            if (isDebugEnabled) {
+                System.out.printf(Locale.US, "[%.3fs]   -> simplified matched tagID=%d at index=%d, tx=%.2f, z=%.2f%n",
+                        System.currentTimeMillis() / 1000.0, tag.getFiducialId(), tagIndex, tx, zTag);
+            }
 
             // Compute lateral X position in camera space from tx and z: x = z * tan(tx)
             double xTag = zTag * Math.tan(Math.toRadians(tx));
@@ -380,8 +421,10 @@ public class LimelightClusterTracker {
     }
 
     private ClusterTxEstimate getClusterCenterTxOnly(List<FiducialResult> fiducials, int[] tagIds) {
-        System.out.printf(Locale.US, "[%.3fs] LIMELIGHT_TRACKER getClusterCenterTxOnly: looking for tagIds=%s in total fiducials=%d%n",
-                System.currentTimeMillis() / 1000.0, java.util.Arrays.toString(tagIds), fiducials.size());
+        if (isDebugEnabled) {
+            System.out.printf(Locale.US, "[%.3fs] LIMELIGHT_TRACKER getClusterCenterTxOnly: looking for tagIds=%s in total fiducials=%d%n",
+                    System.currentTimeMillis() / 1000.0, java.util.Arrays.toString(tagIds), fiducials.size());
+        }
 
         // Angular offsets from cluster center in degrees, assuming 4 tags separated by 3 degrees each.
         // Index 0: -4.5 deg
@@ -420,8 +463,10 @@ public class LimelightClusterTracker {
                 continue;
             }
 
-            System.out.printf(Locale.US, "[%.3fs]   -> tx-only matched tagID=%d at index=%d, tx=%.2f, clusterTx=%.2f%n",
-                    System.currentTimeMillis() / 1000.0, tag.getFiducialId(), tagIndex, tx, clusterTx);
+            if (isDebugEnabled) {
+                System.out.printf(Locale.US, "[%.3fs]   -> tx-only matched tagID=%d at index=%d, tx=%.2f, clusterTx=%.2f%n",
+                        System.currentTimeMillis() / 1000.0, tag.getFiducialId(), tagIndex, tx, clusterTx);
+            }
 
             sumTx += clusterTx;
             validCount++;
@@ -543,8 +588,10 @@ public class LimelightClusterTracker {
      * 2.a) Tracks position of the cluster (tx in degrees angle).
      */
     public ClusterPositionResult getClusterPosition() {
-        System.out.printf(Locale.US, "[%.3fs] LIMELIGHT_TRACKER getClusterPosition: mode=%s, trackedAlliance=%s, cachedValid=%s%n",
-                System.currentTimeMillis() / 1000.0, mode, trackedAlliance, (cachedResult != null && cachedResult.isValid()));
+        if (isDebugEnabled) {
+            System.out.printf(Locale.US, "[%.3fs] LIMELIGHT_TRACKER getClusterPosition: mode=%s, trackedAlliance=%s, cachedValid=%s%n",
+                    System.currentTimeMillis() / 1000.0, mode, trackedAlliance, (cachedResult != null && cachedResult.isValid()));
+        }
         if (cachedResult == null || !cachedResult.isValid() || mode != Mode.TRACKING) {
             return new ClusterPositionResult(false, 0.0, 0.0);
         }

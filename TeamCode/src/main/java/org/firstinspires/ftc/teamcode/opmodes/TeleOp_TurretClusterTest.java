@@ -52,6 +52,7 @@ public class TeleOp_TurretClusterTest extends OpMode {
         drivetrain = new Drivetrain(robot);
         drivetrain.setPosition(new Pose2D(DistanceUnit.INCH, 0, 0, AngleUnit.DEGREES, 0));
         turret = new Turret(robot);
+        turret.getClusterTracker().setDebug(true); // Print every Limelight result to the log
         intake = new Intake(robot);
         fieldSimulator = new FieldSimulator();
 

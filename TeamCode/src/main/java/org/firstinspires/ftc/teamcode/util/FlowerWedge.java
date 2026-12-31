@@ -44,6 +44,9 @@ public class FlowerWedge {
     public static final int TOLERANCE = 250;
 
     private static final double LIFT_SPEED = 0.1;
+    private static final double MIN_POWER_CHANGE = 0.005; // Smaller power changes are not sent to the servo
+
+    private final SmallChangeFilter powerFilter = new SmallChangeFilter(MIN_POWER_CHANGE);
 
     // --- State Registers ---
     private int targetPosition = 0;
@@ -301,7 +304,7 @@ public class FlowerWedge {
 //        }
 
         if (liftServo != null) {
-            liftServo.setPower(safePower);
+            liftServo.setPower(powerFilter.apply(safePower));
         }
 
 //        if (liftEncoder == null && safePower != 0) {

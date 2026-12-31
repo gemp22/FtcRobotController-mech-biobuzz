@@ -15,6 +15,7 @@ import org.firstinspires.ftc.teamcode.pathing.PathFollower;
 import org.firstinspires.ftc.teamcode.util.GoBildaPinpointDriver;
 import org.firstinspires.ftc.teamcode.util.Alliance;
 import org.firstinspires.ftc.teamcode.util.FieldArea;
+import org.firstinspires.ftc.teamcode.util.SmallChangeFilter;
 
 import java.util.Locale; // Import Locale for formatting
 
@@ -28,6 +29,7 @@ public class Drivetrain {
 
     // --- Constants ---
     private static final double STRAFE_GAIN = 1.3; // To counteract friction in strafing
+    private static final double DRIVE_MIN_POWER_CHANGE = 0.005; // Smaller power changes are not sent to the motors
     private final double GAIN_INCREMENT = 0.1;
     private static final double AUTONOMOUS_PATH_TOLERANCE = 1; // The robot is considered "at the point" if it's within 1 inch
     private static final double AUTONOMOUS_MOVE_SPEED = 0.8;
@@ -71,6 +73,11 @@ public class Drivetrain {
     private final GoBildaPinpointDriver odo;
     private final PathFollower pathFollower;
 //    private final Servo lifterServo;
+
+    private final SmallChangeFilter frontLeftFilter = new SmallChangeFilter(DRIVE_MIN_POWER_CHANGE);
+    private final SmallChangeFilter backLeftFilter = new SmallChangeFilter(DRIVE_MIN_POWER_CHANGE);
+    private final SmallChangeFilter frontRightFilter = new SmallChangeFilter(DRIVE_MIN_POWER_CHANGE);
+    private final SmallChangeFilter backRightFilter = new SmallChangeFilter(DRIVE_MIN_POWER_CHANGE);
 
     // --- State ---
     private double backWheelGain = 1.0;
@@ -132,10 +139,10 @@ public class Drivetrain {
         // The Mecanum drive logic from your original OpMode.
         // The gain is applied directly to the back wheels.
         double denominator = Math.max(Math.abs(y) + Math.abs(x_with_gain) + Math.abs(rx), 1);
-        frontLeftDrive.setPower((y + x_with_gain - rx) / denominator);
-        backLeftDrive.setPower((y - x_with_gain - rx) / denominator * backWheelGain);
-        frontRightDrive.setPower((y - x_with_gain + rx) / denominator);
-        backRightDrive.setPower((y + x_with_gain + rx) / denominator * backWheelGain);
+        frontLeftDrive.setPower(frontLeftFilter.apply((y + x_with_gain - rx) / denominator));
+        backLeftDrive.setPower(backLeftFilter.apply((y - x_with_gain - rx) / denominator * backWheelGain));
+        frontRightDrive.setPower(frontRightFilter.apply((y - x_with_gain + rx) / denominator));
+        backRightDrive.setPower(backRightFilter.apply((y + x_with_gain + rx) / denominator * backWheelGain));
 
     }
 

@@ -73,6 +73,7 @@ public class Intake {
     private static final double TICKS_PER_REVOLUTION = 28.0; // Intake and feeder motors
     private static final double MAX_TARGET_RPM = 6000.0;
     private static final double HOLD_RPM = -50.0;
+    private static final double FEEDER_RESEND_MS = 500.0; // Repeat an unchanged speed this often, in case the hub lost it
 
     // Intake deployment servo position constants
     private static final double INTAKE_SERVO_UP_POS = 0.0;
@@ -117,6 +118,10 @@ public class Intake {
     private double forwardRPM = 2200.0;
 
     private boolean shooting = false;
+
+    // Last speed sent to the feeder (NaN = unknown, so the next one is always sent)
+    private double lastFeederVelocity = Double.NaN;
+    private final ElapsedTime feederSendTimer = new ElapsedTime();
 
     // Sensor & limit flags
     public boolean isLimitPressed = false;
@@ -227,16 +232,16 @@ public class Intake {
             if (feederMotor != null) {
                 if (shooting) { // If the Trigger is Pulled
                     double targetShootingVelocity = (shootingTargetRPM * TICKS_PER_REVOLUTION) / 60.0;
-                    feederMotor.setVelocity(targetShootingVelocity);
+                    sendFeederVelocity(targetShootingVelocity);
                 } else if (topBeamBroken()) {
                     double targetHoldVelocity = (HOLD_RPM * TICKS_PER_REVOLUTION) / 60.0;
-                    feederMotor.setVelocity(targetHoldVelocity);
+                    sendFeederVelocity(targetHoldVelocity);
                 } else if (bottomBeamBroken()) {
                     double targetSlowFeedingVelocity = (stagingTargetRPM * TICKS_PER_REVOLUTION) / 60.0;
-                    feederMotor.setVelocity(targetSlowFeedingVelocity);
+                    sendFeederVelocity(targetSlowFeedingVelocity);
                 } else {
                     double targetFeedingVelocity = (feederTargetRPM * TICKS_PER_REVOLUTION) / 60.0;
-                    feederMotor.setVelocity(targetFeedingVelocity);
+                    sendFeederVelocity(targetFeedingVelocity);
                 }
 //                if (!shooting) {
 //                    if (bottomBeamBroken()){
@@ -314,6 +319,17 @@ public class Intake {
     }
 
     /**
+     - Sends the feeder speed only when it changes, because the SDK sends every setVelocity() call to the hub.
+     */
+    private void sendFeederVelocity(double ticksPerSecond) {
+        if (ticksPerSecond != lastFeederVelocity || feederSendTimer.milliseconds() >= FEEDER_RESEND_MS) {
+            feederMotor.setVelocity(ticksPerSecond);
+            lastFeederVelocity = ticksPerSecond;
+            feederSendTimer.reset();
+        }
+    }
+
+    /**
      - Stops all intake motors.
      */
     public void stop() {
@@ -323,6 +339,7 @@ public class Intake {
         feederTargetRPM = 0.0;
         if (intakeMotor != null) intakeMotor.setPower(0.0);
         if (feederMotor != null) feederMotor.setPower(0.0);
+        lastFeederVelocity = Double.NaN; // The motor no longer has the last speed we sent
     }
 
 

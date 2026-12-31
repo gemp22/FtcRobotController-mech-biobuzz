@@ -27,6 +27,7 @@ public class TeleOp_LimelightClusterTest extends OpMode {
         intake = new Intake(robot);
 
         clusterTracker = new LimelightClusterTracker(robot.limelight);
+        clusterTracker.setDebug(true); // Print every result to the log
         robot.limelight.start();
 
         telemetry.addLine("--- Limelight Cluster Test Controls ---");
